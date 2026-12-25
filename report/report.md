@@ -1,6 +1,6 @@
 # A red-team benchmark for published CNS models: four checks that fail, and one preprocessing choice that decides the answer
 
-**Version 1.2, 25 December 2026.** Version 1.0 reported a sevoflurane sign flip that did not survive a controlled re-run; Section 5 states the correction. This document reports checks that were run, not opinions about models.
+**Version 1.4, 26 December 2026.** Version 1.0 reported a sevoflurane sign flip that did not survive a controlled re-run; Section 5 states the correction. Version 1.4 corrects the VitalDB licence: the dataset is CC BY 4.0 and permits redistribution with attribution, so leaving the recordings out of the repository is a choice, not a condition (Section 9). This document reports checks that were run, not opinions about models.
 Every number below came out of code in the accompanying repository, or is labelled with the source that
 produced it. Where a check cannot be re-run from this repository, it is named and excluded from the
 findings.
@@ -35,8 +35,7 @@ The checks:
 
 ## 2. Data and protocol
 
-**Propofol, VitalDB** (Lee HC et al., *Sci Data* 2022;9:279; CC BY 4.0, accessed under its data use
-agreement). 407 cases with propofol effect-site target-controlled infusion, frontal EEG (`BIS/EEG1_WAV`,
+**Propofol, VitalDB** (Lee HC et al., *Sci Data* 2022;9:279; CC BY 4.0). 407 cases with propofol effect-site target-controlled infusion, frontal EEG (`BIS/EEG1_WAV`,
 128 Hz) and BIS. Case-level split by patient: 200 training, 140 held-out test, 67 validation; 195 training
 and 135 test cases survive the quality gates. No re-identification was attempted; derived quantities only.
 
@@ -283,9 +282,12 @@ rejects a null and accepts a correct concentration-response, and its bias is kno
 | CMM_NMDA (delta 24 dB below beta, f^-7) | modelling team, Gate 0 run, 25 Dec 2026 | **no** — cited, not reproduced |
 | Costa 2016 (+0.51 dB delta, -0.40 dB alpha) | modelling team, Gate 0 run, 25 Dec 2026 | **no** — cited, not reproduced |
 
-The VitalDB recordings are not redistributed here (data use agreement). The repository re-runs every check
-from the derived feature files and the recorded fit outputs; regenerating those from raw EEG requires the
-VitalDB access that produced them, which is documented step by step.
+VitalDB is CC BY 4.0, which permits sharing, adaptation and redistribution with attribution, so nothing in
+its terms required us to withhold the recordings. We leave them out as a choice: the repository is the
+checks and their inputs, and a copy of the recordings would be stale the moment the source updated. The
+derived numbers are shared under the same licence, and the attribution line above is there because CC BY 4.0
+requires it. The repository re-runs every check from the derived feature files and the recorded fit outputs;
+regenerating those from raw EEG needs the VitalDB access that produced them, documented step by step.
 
 One result the team produced is deliberately **excluded** from the findings: a Wilson-Cowan twin on a
 published connectome that did not beat its matched-capacity null. Its numbers were supplied to us but the
