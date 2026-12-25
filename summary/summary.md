@@ -1,4 +1,4 @@
-# Red-team benchmark: one page (v1.3)
+# Red-team benchmark: one page (v1.4)
 
 **What it is.** Six checks, run on real data, that catch published CNS models making specific mistakes their
 authors did not test for. A falsification gate: necessary, not sufficient. It prints where validity ends.
