@@ -1,0 +1,8 @@
+{"cases_built":395,"cases_cohort":407,"windows":23700,"windows_per_case":60,
+ "window":"4 s at 200 Hz (800 samples), bandpass 0.5-30 Hz, EEG1+EEG2",
+ "exponent_target":{"cbramod":{"median":0.608,"lo":0.422,"hi":0.630},
+   "band_features":{"median":0.553,"lo":0.318,"hi":0.512},
+   "contrast_diff":0.128,"contrast_p":0.07,"n_cases":78,"pass_mark":0.416,"gbm_reference":0.440},
+ "log_ce_target":{"cbramod_val_shape_r2":0.236,"bands_val_shape_r2":0.056,
+   "cbramod_within_case_r":{"median":0.171,"lo":0.128,"hi":0.291},
+   "bands_within_case_r":{"median":0.086,"lo":0.047,"hi":0.218},"n_cases":95}}

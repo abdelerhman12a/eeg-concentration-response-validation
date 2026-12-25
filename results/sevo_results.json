@@ -1,0 +1,414 @@
+{
+ "ke0_0": {
+  "delta": {
+   "summary": {
+    "raw": {
+     "median": 0.9552901384222198,
+     "iqr_low": 0.8280980215646884,
+     "iqr_high": 1.2102010897120428,
+     "mean_ci_low": 1.1284027674059192,
+     "mean_ci_high": 1.7906860701042833,
+     "n": 48
+    },
+    "emax": {
+     "median": 0.03175733252580604,
+     "iqr_low": 0.0006316331022599743,
+     "iqr_high": 0.7690458009776593,
+     "mean_ci_low": 0.24664080319702825,
+     "mean_ci_high": 0.5490046032142811,
+     "n": 48
+    },
+    "quintile": {
+     "median": 0.2785358797949981,
+     "iqr_low": 0.11419779803714553,
+     "iqr_high": 0.6350852643130853,
+     "mean_ci_low": 0.2985716958429443,
+     "mean_ci_high": 0.7361245086595545,
+     "n": 24
+    },
+    "ratio_emax_to_raw": {
+     "median": 0.030070457348270956,
+     "iqr_low": 0.0007048558056745093,
+     "iqr_high": 0.4538482043892188,
+     "mean_ci_low": 0.19631469603152923,
+     "mean_ci_high": 0.48154411394792185,
+     "n": 48
+    },
+    "ce_p5": {
+     "median": 0.5375000089406967,
+     "iqr_low": 0.2750000096857548,
+     "iqr_high": 1.100000023841858,
+     "mean_ci_low": 0.5477916717723322,
+     "mean_ci_high": 0.8128177130284409,
+     "n": 48
+    },
+    "ce_p95": {
+     "median": 2.0,
+     "iqr_low": 1.600000023841858,
+     "iqr_high": 2.324999988079071,
+     "mean_ci_low": 1.7207239668987064,
+     "mean_ci_high": 2.116562503550667,
+     "n": 48
+    },
+    "n_epochs": {
+     "median": 1273.0,
+     "iqr_low": 578.0,
+     "iqr_high": 2372.0,
+     "mean_ci_low": 1220.0916666666667,
+     "mean_ci_high": 1848.2390625,
+     "n": 48
+    }
+   },
+   "emax_params": [
+    -1.4522623909702046,
+    -0.04626394812114321,
+    0.30957422777103943,
+    5.999999999998757
+   ],
+   "hill_railed": true,
+   "note": "median and iqr_* are across cases; mean_ci_* is the 95% bootstrap interval on the mean; they are different statistics and must not be paired"
+  },
+  "alpha": {
+   "summary": {
+    "raw": {
+     "median": 0.7947629812483015,
+     "iqr_low": 0.6804516548275953,
+     "iqr_high": 1.0976828442341198,
+     "mean_ci_low": 0.9624107472097381,
+     "mean_ci_high": 1.5124926354581691,
+     "n": 48
+    },
+    "emax": {
+     "median": 0.020863382857643498,
+     "iqr_low": 0.00040739390080518807,
+     "iqr_high": 0.5617830402844575,
+     "mean_ci_low": 0.1903291728212641,
+     "mean_ci_high": 0.43383884745538154,
+     "n": 48
+    },
+    "quintile": {
+     "median": 0.14025352898772542,
+     "iqr_low": -0.00538506338258236,
+     "iqr_high": 0.3994157624177418,
+     "mean_ci_low": 0.08744970788437867,
+     "mean_ci_high": 0.4695631684033918,
+     "n": 24
+    },
+    "ratio_emax_to_raw": {
+     "median": 0.02147532038613923,
+     "iqr_low": 0.0004572160816263173,
+     "iqr_high": 0.41633068893596664,
+     "mean_ci_low": 0.17806878391046427,
+     "mean_ci_high": 0.47095697522575397,
+     "n": 48
+    },
+    "ce_p5": {
+     "median": 0.5375000089406967,
+     "iqr_low": 0.2750000096857548,
+     "iqr_high": 1.100000023841858,
+     "mean_ci_low": 0.5477916717723322,
+     "mean_ci_high": 0.8128177130284409,
+     "n": 48
+    },
+    "ce_p95": {
+     "median": 2.0,
+     "iqr_low": 1.600000023841858,
+     "iqr_high": 2.324999988079071,
+     "mean_ci_low": 1.7207239668987064,
+     "mean_ci_high": 2.116562503550667,
+     "n": 48
+    },
+    "n_epochs": {
+     "median": 1273.0,
+     "iqr_low": 578.0,
+     "iqr_high": 2372.0,
+     "mean_ci_low": 1220.0916666666667,
+     "mean_ci_high": 1848.2390625,
+     "n": 48
+    }
+   },
+   "emax_params": [
+    -1.1943330202170022,
+    -0.04045584807960543,
+    0.29738542114533045,
+    5.999999999999361
+   ],
+   "hill_railed": true,
+   "note": "median and iqr_* are across cases; mean_ci_* is the 95% bootstrap interval on the mean; they are different statistics and must not be paired"
+  },
+  "exponent": {
+   "summary": {
+    "raw": {
+     "median": 1.3177130572638682,
+     "iqr_low": 0.8861268098514754,
+     "iqr_high": 1.5126521759818865,
+     "mean_ci_low": 1.2198849445653093,
+     "mean_ci_high": 1.5619402057630372,
+     "n": 48
+    },
+    "emax": {
+     "median": 0.12935824254160855,
+     "iqr_low": 0.020380792879159674,
+     "iqr_high": 0.6576577531510449,
+     "mean_ci_low": 0.22959236552341877,
+     "mean_ci_high": 0.4206967606165408,
+     "n": 48
+    },
+    "quintile": {
+     "median": 0.48749554123252054,
+     "iqr_low": 0.2195916463852834,
+     "iqr_high": 0.741958575358944,
+     "mean_ci_low": 0.39530270682808166,
+     "mean_ci_high": 0.739631672133939,
+     "n": 24
+    },
+    "ratio_emax_to_raw": {
+     "median": 0.10210294842610713,
+     "iqr_low": 0.018514342646184505,
+     "iqr_high": 0.43009221799610803,
+     "mean_ci_low": 0.188444676196924,
+     "mean_ci_high": 0.3888942748499356,
+     "n": 48
+    },
+    "ce_p5": {
+     "median": 0.5375000089406967,
+     "iqr_low": 0.2750000096857548,
+     "iqr_high": 1.100000023841858,
+     "mean_ci_low": 0.5477916717723322,
+     "mean_ci_high": 0.8128177130284409,
+     "n": 48
+    },
+    "ce_p95": {
+     "median": 2.0,
+     "iqr_low": 1.600000023841858,
+     "iqr_high": 2.324999988079071,
+     "mean_ci_low": 1.7207239668987064,
+     "mean_ci_high": 2.116562503550667,
+     "n": 48
+    },
+    "n_epochs": {
+     "median": 1273.0,
+     "iqr_low": 578.0,
+     "iqr_high": 2372.0,
+     "mean_ci_low": 1220.0916666666667,
+     "mean_ci_high": 1848.2390625,
+     "n": 48
+    }
+   },
+   "emax_params": [
+    -1.0262453373251568,
+    -0.035694002080051024,
+    0.36926212069914216,
+    3.3499984214967204
+   ],
+   "hill_railed": false,
+   "note": "median and iqr_* are across cases; mean_ci_* is the 95% bootstrap interval on the mean; they are different statistics and must not be paired"
+  }
+ },
+ "ke0_0.26": {
+  "delta": {
+   "summary": {
+    "raw": {
+     "median": 3.4846147212374095,
+     "iqr_low": 1.072510915418996,
+     "iqr_high": 4.637067806564479,
+     "mean_ci_low": 2.4191831231514924,
+     "mean_ci_high": 3.4285680084647483,
+     "n": 48
+    },
+    "emax": {
+     "median": 0.45817350112912225,
+     "iqr_low": 0.26825601487826095,
+     "iqr_high": 0.5480483334392521,
+     "mean_ci_low": 0.31771533569160526,
+     "mean_ci_high": 0.4423482351236148,
+     "n": 48
+    },
+    "quintile": {
+     "median": 0.6224357858779036,
+     "iqr_low": 0.18240484663773973,
+     "iqr_high": 1.2069800768139953,
+     "mean_ci_low": 0.3637965249335423,
+     "mean_ci_high": 0.8354001832405108,
+     "n": 48
+    },
+    "ratio_emax_to_raw": {
+     "median": 0.11896014800823487,
+     "iqr_low": 0.06846681534404157,
+     "iqr_high": 0.4037416140925645,
+     "mean_ci_low": 0.17503170386673658,
+     "mean_ci_high": 0.29513903428439026,
+     "n": 48
+    },
+    "ce_p5": {
+     "median": 0.5700529921093562,
+     "iqr_low": 0.2518542839419248,
+     "iqr_high": 0.8328088406667654,
+     "mean_ci_low": 0.4479698468487381,
+     "mean_ci_high": 0.6528138683582003,
+     "n": 48
+    },
+    "ce_p95": {
+     "median": 1.755444729238651,
+     "iqr_low": 1.3478150712684827,
+     "iqr_high": 2.224242148111226,
+     "mean_ci_low": 1.4326818841901152,
+     "mean_ci_high": 1.8567471056599012,
+     "n": 48
+    },
+    "n_epochs": {
+     "median": 1795.5,
+     "iqr_low": 1213.0,
+     "iqr_high": 2944.75,
+     "mean_ci_low": 1743.4307291666667,
+     "mean_ci_high": 2437.7380208333334,
+     "n": 48
+    }
+   },
+   "emax_params": [
+    -0.5305739229306956,
+    0.09823846163697601,
+    1.3898041489886241,
+    5.999999999999999
+   ],
+   "hill_railed": true,
+   "note": "median and iqr_* are across cases; mean_ci_* is the 95% bootstrap interval on the mean; they are different statistics and must not be paired"
+  },
+  "alpha": {
+   "summary": {
+    "raw": {
+     "median": 2.90005869224981,
+     "iqr_low": 0.8837350701955523,
+     "iqr_high": 3.670460832094472,
+     "mean_ci_low": 1.9500836163001822,
+     "mean_ci_high": 2.708934809464276,
+     "n": 48
+    },
+    "emax": {
+     "median": 0.3437837937388466,
+     "iqr_low": 0.1988543438237617,
+     "iqr_high": 0.40956972544395964,
+     "mean_ci_low": 0.23790530782597652,
+     "mean_ci_high": 0.3303291583641661,
+     "n": 48
+    },
+    "quintile": {
+     "median": 0.46686623705192276,
+     "iqr_low": 0.14589683524389288,
+     "iqr_high": 0.7913379341999872,
+     "mean_ci_low": 0.284680946092006,
+     "mean_ci_high": 0.6355031924281197,
+     "n": 48
+    },
+    "ratio_emax_to_raw": {
+     "median": 0.11461625033620297,
+     "iqr_low": 0.06630766121746728,
+     "iqr_high": 0.39040018820342454,
+     "mean_ci_low": 0.15872531035020798,
+     "mean_ci_high": 0.26610389216892427,
+     "n": 48
+    },
+    "ce_p5": {
+     "median": 0.5700529921093562,
+     "iqr_low": 0.2518542839419248,
+     "iqr_high": 0.8328088406667654,
+     "mean_ci_low": 0.4479698468487381,
+     "mean_ci_high": 0.6528138683582003,
+     "n": 48
+    },
+    "ce_p95": {
+     "median": 1.755444729238651,
+     "iqr_low": 1.3478150712684827,
+     "iqr_high": 2.224242148111226,
+     "mean_ci_low": 1.4326818841901152,
+     "mean_ci_high": 1.8567471056599012,
+     "n": 48
+    },
+    "n_epochs": {
+     "median": 1795.5,
+     "iqr_low": 1213.0,
+     "iqr_high": 2944.75,
+     "mean_ci_low": 1743.4307291666667,
+     "mean_ci_high": 2437.7380208333334,
+     "n": 48
+    }
+   },
+   "emax_params": [
+    -0.4169101158370265,
+    0.04758277173155336,
+    1.36098604136996,
+    5.9999999996724425
+   ],
+   "hill_railed": true,
+   "note": "median and iqr_* are across cases; mean_ci_* is the 95% bootstrap interval on the mean; they are different statistics and must not be paired"
+  },
+  "exponent": {
+   "summary": {
+    "raw": {
+     "median": 2.3462071848318606,
+     "iqr_low": 1.5758844278255135,
+     "iqr_high": 2.7667145253251584,
+     "mean_ci_low": 1.9703153580906847,
+     "mean_ci_high": 2.3581999917638607,
+     "n": 48
+    },
+    "emax": {
+     "median": 0.2860548472094112,
+     "iqr_low": 0.15882859169640817,
+     "iqr_high": 0.3637576245439433,
+     "mean_ci_low": 0.20283416229465615,
+     "mean_ci_high": 0.2848532903592892,
+     "n": 48
+    },
+    "quintile": {
+     "median": 0.562460037365584,
+     "iqr_low": 0.3209963268594946,
+     "iqr_high": 0.9112433018937819,
+     "mean_ci_low": 0.3868372396040696,
+     "mean_ci_high": 0.6902633863059158,
+     "n": 48
+    },
+    "ratio_emax_to_raw": {
+     "median": 0.11915364185198855,
+     "iqr_low": 0.06392945541316075,
+     "iqr_high": 0.19190158991346934,
+     "mean_ci_low": 0.10413789987467041,
+     "mean_ci_high": 0.15896930099174025,
+     "n": 48
+    },
+    "ce_p5": {
+     "median": 0.5700529921093562,
+     "iqr_low": 0.2518542839419248,
+     "iqr_high": 0.8328088406667654,
+     "mean_ci_low": 0.4479698468487381,
+     "mean_ci_high": 0.6528138683582003,
+     "n": 48
+    },
+    "ce_p95": {
+     "median": 1.755444729238651,
+     "iqr_low": 1.3478150712684827,
+     "iqr_high": 2.224242148111226,
+     "mean_ci_low": 1.4326818841901152,
+     "mean_ci_high": 1.8567471056599012,
+     "n": 48
+    },
+    "n_epochs": {
+     "median": 1795.5,
+     "iqr_low": 1213.0,
+     "iqr_high": 2944.75,
+     "mean_ci_low": 1743.4307291666667,
+     "mean_ci_high": 2437.7380208333334,
+     "n": 48
+    }
+   },
+   "emax_params": [
+    -0.36358641500008465,
+    0.05470711657927625,
+    1.4639471841110425,
+    5.9999999999964455
+   ],
+   "hill_railed": true,
+   "note": "median and iqr_* are across cases; mean_ci_* is the 95% bootstrap interval on the mean; they are different statistics and must not be paired"
+  }
+ }
+}
