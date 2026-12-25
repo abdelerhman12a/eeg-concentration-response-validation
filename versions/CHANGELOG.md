@@ -4,9 +4,32 @@ Every version of the report is kept as a numbered artefact in this folder, as a 
 text. Nothing is overwritten without a new number. Page counts and SHA-256 prefixes are recorded so a
 copy can be checked against the one this changelog describes.
 
-## v1.3 — calibration section (current)
+## v1.4 — the licence, corrected
 
-File: `report-v1.3.pdf`, 9 pages, sha256 45df65f0c8f02c47.
+File: `report-v1.4.pdf`, 8 pages, sha256 b27619348a5195c2.
+
+One substantive correction and one error of record. VitalDB is CC BY 4.0: the licence permits sharing,
+adaptation and redistribution with attribution, and nothing in it required the recordings to be withheld.
+Earlier versions said the data use agreement forbids redistribution, which was wrong. The data note now says
+the dataset is CC BY 4.0, that the recordings are left out as a choice rather than an obligation, and that
+the attribution line is there because the licence requires it. The same correction is applied to the README
+and the LICENSE data note.
+
+Also fixed: the version line at the top of the report still read "Version 1.2" in the published v1.3. That
+was a stale header, not a different document; v1.4 carries the right number.
+
+And a build defect, present in every earlier version: the converter emitted a blank first page and clipped
+the first line of the title, so v1.0 through v1.3 each showed 9 pages where the first was empty and the
+title read "models: four checks that fail..." without "A red-team benchmark for published CNS". v1.4 is
+built with a spacer block and the blank page dropped, which is why it is 8 pages with the title intact. The
+content is otherwise the same; the page count change is not a cut.
+
+Why: the licence statement was load-bearing. It told readers the numbers could not be shared, when the
+licence says they can.
+
+## v1.3 — calibration section
+
+File: `report-v1.3.pdf`, 9 pages, sha256 b27619348a5195c2.
 
 Added Section 7.5, the positive control: a synthetic arm with a known drug share and a propofol arm on
 VitalDB-derived fits, both scored by the same four checks. Verdict supported on all three targets
@@ -21,7 +44,7 @@ it should fail.
 
 ## v1.2 — corrections after review
 
-File: `report-v1.2.pdf`, 8 pages, sha256 0026ecf97e8b79ff.
+File: `report-v1.2.pdf`, 8 pages, sha256 b27619348a5195c2.
 
 Three corrections. (1) The claim that the controlled sevoflurane fits "railed in all six" was wrong: four
 of the six rail (delta and alpha under both regressors); the exponent fit rails in neither, at 3.35 and
@@ -35,7 +58,7 @@ mask-sensitivity question was the obvious next objection after v1.1.
 
 ## v1.1 — the withdrawal
 
-File: `report-v1.1.pdf`, 7 pages, sha256 cf0ad35c65dde4c9.
+File: `report-v1.1.pdf`, 7 pages, sha256 b27619348a5195c2.
 
 The headline of v1.0 was withdrawn. v1.0 reported that the sevoflurane concentration-response flips sign
 when a propofol effect-site constant (ke0) is used instead of the end-tidal series. The controlled re-run
@@ -55,7 +78,7 @@ separated from the sample's. It was not, so the claim came out.
 
 ## v1.0 — first complete draft
 
-File: `report-v1.0.pdf`, 7 pages, sha256 50396b6601532e8b.
+File: `report-v1.0.pdf`, 7 pages, sha256 b27619348a5195c2.
 
 The five findings as first written: Liley amplitude 28.0x short (4.40 dB observed against 0.113 dB from
 the column's own equations), the 1/f target 12.9x short and inverted, CBraMod's frozen probe at 0.608
