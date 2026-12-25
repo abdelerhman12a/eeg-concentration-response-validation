@@ -9,7 +9,7 @@ every claim in the report comes from a script here, or is explicitly marked as c
 ## Layout
 
     report/report.md      the document source
-    report/report.pdf     the deliverable, at its current version (v1.3, 9 pages)
+    report/report.pdf     the deliverable, at its current version (v1.4, 9 pages)
     versions/             every earlier version, numbered, with a CHANGELOG
     summary/summary.pdf   one-page summary
     checks/check_*.py     one script per finding, each prints its numbers
@@ -39,16 +39,18 @@ every claim in the report comes from a script here, or is explicitly marked as c
 
 Nothing in `report/` is overwritten without a number. `versions/` holds v1.0 (first complete draft),
 v1.1 (the sevoflurane sign-flip headline withdrawn after a controlled re-run), v1.2 (rail count corrected
-to four of six, propofol mask sensitivity added) and v1.3 (calibration section added), as PDFs plus
+to four of six, propofol mask sensitivity added), v1.3 (calibration section added) and v1.4 (the VitalDB
+licence corrected to CC BY 4.0 and the data note restated), as PDFs plus
 extracted text, with `versions/CHANGELOG.md` naming what changed and why. The withdrawal is stated in the
 body of the report, not in a footnote: Section 5 is titled as a claim withdrawn.
 
 ## Data
 
-VitalDB (Lee HC et al., Sci Data 2022;9:279; CC BY 4.0) under its data use agreement. Recordings are not
-redistributed here. `results/` holds the derived fit outputs the checks read; regenerating them from raw
-EEG needs VitalDB access and the extraction step, documented in `cnseeg/README.md`. Nothing here
-re-identifies anyone.
+VitalDB (Lee HC et al., Sci Data 2022;9:279; CC BY 4.0). The licence permits sharing and redistribution with
+attribution, so withholding the recordings is our choice, not a condition: this repository is the checks and
+their inputs, and a copy of the recordings would go stale against the source. `results/` holds the derived
+fit outputs the checks read, shared under the same licence; regenerating them from raw EEG needs VitalDB
+access and the extraction step, documented in `cnseeg/README.md`. Nothing here re-identifies anyone.
 
 ## What is not here
 

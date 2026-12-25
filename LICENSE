@@ -21,6 +21,8 @@ THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 Report text and figures: CC BY 4.0.
 
-Derived numerical outputs in results/ are produced from VitalDB recordings used under the VitalDB data use
-agreement. No recordings are redistributed here; the numbers are the fit outputs, and they are provided
-for research use on the same terms.
+Derived numerical outputs in results/ are produced from VitalDB recordings (Lee HC et al., Sci Data
+2022;9:279), which are CC BY 4.0. That licence permits sharing, adaptation and redistribution with
+attribution; no recordings are redistributed here as a choice, not because the licence forbids it. The
+derived outputs are shared under CC BY 4.0 on the same terms, and the attribution line above is the one
+the licence requires.
