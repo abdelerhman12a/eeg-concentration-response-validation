@@ -1,0 +1,348 @@
+models: four checks that fail, and
+one assumption that decides the
+answer
+Version 1.0, 25 December 2026. This document reports checks that were run, not opinions about models.
+Every number below came out of code in the accompanying repository, or is labelled with the source that
+produced it. Where a check cannot be re-run from this repository, it is named and excluded from the
+findings.
+
+1. What this is, and what it is not
+A model of drug effect on the EEG makes a claim about amplitude, direction and time course. Most
+published claims are checked against a summary statistic — the change in band power between two states
+— that mixes the drug effect with surgical stimulation, co-administered drugs, arousal and epoch-level
+estimation noise. We measured how much of that statistic actually follows drug concentration: 23 to 37
+per cent, depending on the band and the estimator (Section 6). A model can pass a raw target and still be
+wrong about the drug, and a model can fail a raw target for reasons that have nothing to do with its
+pharmacology.
+This is a falsification gate, and it is necessary but not sufficient. Passing it means a model has not been
+caught making one of four specific mistakes. It does not mean the model is right. Failing it means the
+model’s claim, as stated, is not supported by the data — and the gate prints where the boundary of that
+model’s validity ends, which is the useful part.
+The four checks:
+#
+
+Check
+
+Catches
+
+Result
+
+1 Amplitude gate
+
+a column that cannot produce the effect size
+
+three models fail, three
+reasons
+
+2 Representation control
+
+a learned representation adding nothing
+
+CBraMod +0.128, p = 0.07
+
+Borrowed-assumption
+gate
+
+a result decided by another drug’s constant
+
+sevo Emax changes sign
+
+4 Attributable-share gate
+
+scoring against a number that is mostly not
+drug
+
+23-37 per cent is attributable
+
+3
+
+2. Data and protocol
+Propofol, VitalDB (Lee HC et al., Sci Data 2022;9:279; CC BY 4.0, accessed under its data use
+agreement). 407 cases with propofol effect-site target-controlled infusion, frontal EEG
+(BIS/EEG1_WAV, 128 Hz) and BIS. Case-level split by patient: 200 training, 140 held-out test, 67
+validation; 195 training and 135 test cases survive the quality gates. No re-identification was attempted;
+derived quantities only.
+
+Sevoflurane, same source. 120 cases, volatile only; 109 processed, 55 evaluated.
+Protocol. 5 s epochs; 0.5 Hz zero-phase high-pass; Hann periodogram; epochs rejected above 500 µV
+peak-to-peak or 10 per cent NaN. Within each case, the first 60 per cent of epochs is the fit window and
+the last 40 per cent is scored. The scored regime is maintenance: |dCe/dt| < 0.002 µg/mL per epoch, at
+least 20 epochs per case. Uncertainty is a case-level cluster bootstrap (4000 draws) — never epochlevel, because epochs within a case are autocorrelated. Multiplicity is controlled by Benjamini-Hochberg
+across the stated family.
+Three estimators of an effect, always reported together. The raw 95th-minus-5th percentile across
+epochs (what most published targets are stated in); the same statistic applied to a fitted four-parameter
+Emax evaluated over the case’s own concentration trajectory; and the difference between the top and
+bottom concentration quintiles after averaging epochs inside each quintile, which removes 5 s estimation
+noise.
+
+3. Finding 1: three published models, three structural reasons
+All three were run at their published parameters, driven by propofol concentration through the drug term
+each model provides, with no fitting to the target. Numbers for the Liley column are reproduced by this
+repository; the CMM and Costa numbers were produced by the same team on the same day and are cited,
+not reproduced here (Section 9).
+3.1 Liley neural-mass column — the response runs backwards. Within-case delta swing in
+maintenance, 135 held-out cases: observed 4.40 dB (IQR 1.35-4.69). The same column, amplitude
+rescaling removed so it runs on its own equations: 0.113 dB (IQR 0.085-0.169). Shortfall 28.0x (IQR
+20.3-40.3). The 1/f exponent: observed swing 2.43 units, model 0.188, shortfall 12.9x (IQR 10.7-16.7) —
+and the model’s exponent moves down as the gain rises while the observed exponent moves up with
+concentration (within-case r = +0.578, negative in 3 per cent of cases).
+The model can be made to fit: a four-parameter gain law with an amplitude scale of -11.83, ceiling lmax
+1.71 against a published 1.5, EC50 5.48 µg/mL above the observed range, Hill 1.57. The negative scale is
+the tell — the fit inverted the column’s own response and multiplied it twelvefold to cover a twentyeightfold amplitude gap. That is a flexible basis function inside a regression, not the synaptic equations
+doing the work.
+Structural reason: the column’s only route from drug to spectrum is a multiplicative gain on one
+synaptic pathway, and its spectrum does not steepen when that gain rises. Propofol steepens it.
+3.2 CMM_NMDA — no delta dynamics. Delta power 24 dB below beta, spectral roll-off f^-7, an
+NMDA term that is inert at propofol concentrations. Cited from the modelling team’s Gate 0 run.
+Structural reason: the column has no slow-wave mechanism to move. Nothing about its NMDA
+conductance addresses a GABAergic effect.
+3.3 Costa 2016 thalamocortical (K-Na, I_T, I_h) — delta present, mechanism miswired. GABA-A
+PSP prolongation from 17.1 to 25.6 ms moves delta +0.51 dB against 4.40 observed (0.12x), and alpha 0.40 dB, the wrong direction. No 8-12 Hz peak exists in the column at all: the strongest 6-14 Hz peak is
+7.17 Hz, 4.6 dB below delta and 46 dB below the slow-oscillation peak. Cited from the modelling team.
+Structural reason: the slow oscillation is set by the thalamocortical loop and cortical K-Na adaptation.
+GABA-A gain does not set its amplitude, so the model can have delta and still not have a GABAergic
+delta.
+What the three have in common is not a shared flaw but a shared test that was never run: none of the
+
+papers reports whether its column can produce the observed amplitude, in the observed direction, at its
+own published parameters. All three can be fitted to the data. None predicts it.
+
+4. Finding 2: a foundation model that adds nothing over four band
+powers
+CBraMod (4M parameters, pretrained on TUEG, Apache-2.0 weights), frozen, mean-pooled 200dimensional embedding per window, ridge probe. Input: BIS/EEG1_WAV and BIS/EEG2_WAV, 128
+Hz resampled to 200 Hz, 0.5-30 Hz, 4 s windows, no BIS-based window filtering. 395 cases, 23,700
+windows, 60 per case. Case-level split, scored on the last 40 per cent of each held-out case.
+Target: within-case aperiodic exponent shape R² (median, 95% CI)
+CBraMod frozen probe
+
+0.608 (0.422, 0.630)
+
+Four band powers, same probe
+
+0.553 (0.318, 0.512)
+
+Paired difference
+
++0.128, p = 0.07, 78 cases
+
+The pretrained representation does not beat four band powers at p < 0.05. It clears the published-target
+reference (0.416 from a four-parameter Emax on concentration), but so do the band powers, and the
+comparison is not like-for-like: the probe reads the EEG from which the exponent is computed, while the
+Emax reads only concentration. The honest reading is representation redundancy, not a win.
+Limit: one dataset, one drug, two frontal channels, one embedding. A different probe or fine-tuning was
+not tested. A 42-dataset review reports foundation models mostly on par with random initialisation; this
+check is consistent with that and does not establish it.
+
+5. Finding 3, the headline: the answer was decided by a borrowed
+assumption
+Same 109 sevoflurane cases, same estimators, same code. The only change is whether propofol’s effectsite lag (ke0 = 0.26 /min) is applied to the end-tidal sevoflurane series before the maintenance mask is
+built.
+Fitted Emax parameter
+
+no lag
+
+propofol ke0 0.26
+
+delta, amplitude (dB)
+
+-0.046
+
++0.098
+
+delta, EC50 (vol%)
+
+0.31
+
+1.39
+
+alpha, amplitude (dB)
+
+-0.040
+
++0.048
+
+exponent, amplitude (dB)
+
+-0.036
+
++0.055
+
+Hill coefficient
+
+6.0 (railed) 6.0 (railed)
+
+Attributable share of raw swing 0.02-0.10 0.11-0.12
+
+Fitted Emax parameter
+
+no lag
+
+propofol ke0 0.26
+
+The sign of the concentration-response flips. EC50 moves by a factor of 3.96 to 4.58 depending on the
+target (4.49 for delta: 0.3096 to 1.3898 vol%). The Hill coefficient railed at its bound of 6 in five of six
+fits, so none of those EC50 values is an identified quantity. Raw swing itself changes from 0.955 to 3.485
+dB for delta, because the mask selects different epochs.
+This is the case that generalises furthest. Any model validated on one agent carries assumptions about
+kinetics, exposure axis and equilibration that were never tested on the second agent. Here a single
+imported constant — a lag borrowed from a different drug — decides whether sevoflurane increases or
+decreases EEG band power. Nothing in the fit warns you.
+Limit: end-tidal volume per cent is not effect-site concentration. Both columns are therefore answering a
+slightly wrong question, and this check cannot say which variant is closer to truth. It says only that the
+answer is not determined by the data.
+
+6. Finding 4: most of the raw swing is not the drug
+135 held-out propofol cases, maintenance regime, per-case medians:
+Quantity raw p95-p5 Emax-predicted Ce quintile attributable / raw
+delta
+
+4.403
+
+1.033
+
+1.415
+
+0.23 / 0.32
+
+alpha
+
+3.395
+
+1.132
+
+1.218
+
+0.33 / 0.36
+
+exponent 1.974
+
+0.628
+
+0.514
+
+0.32 / 0.26
+
+Concentration window covered: Ce p5 1.11 to p95 3.50 µg/mL. Quintiles are populated: the leastpopulated quintile in any stable case holds 19.8 per cent of that case’s epochs.
+Consequence for anyone validating against a published target: a raw target is inflated by roughly
+threefold relative to the part that follows concentration. A model scored against the raw number is being
+scored partly against surgical stimulation and noise. In our own Liley result the shortfall is 28x against
+raw and about 9x against the attributable target — both correct, for different estimands, and a report that
+does not say which is not comparable.
+
+7. Finding 5: the baseline problem nobody checks
+The pre-induction minute is usually treated as the awake reference. In these recordings it is not
+trustworthy. Every band rises 12 to 35 dB at induction, and the pre-induction aperiodic exponent is 0.130.21 — nearly flat, which is what a spectrum near the amplifier noise floor looks like. Frontalis EMG
+would predict a disproportionate fall in 20-40 Hz; instead 20-40 Hz rises least (ratio of the 20-40 Hz
+change to the 1-20 Hz change: median 0.56, above 1 in only 11 per cent of cases). So the flat baseline is
+more consistent with a low-power recording than with muscle — but this channel cannot separate the two,
+and any model scored against a pre-induction reference inherits a large random per-case offset. This is
+why our protocol scores within maintenance, where a constant offset cancels.
+
+8. What would falsify each finding
+Finding
+
+Falsified if
+
+A published-parameter Liley run, driven by propofol Ce, produces a withinLiley amplitude shortfall
+case delta swing within a factor of 2 of 4.40 dB on these cases, with no fitted
+(28x)
+amplitude scale
+Liley direction inversion The column’s exponent rises with gain at published parameters, or the observed
+(12.9x, wrong sign)
+exponent does not rise with concentration in an independent dataset
+CMM/Costa failures
+
+Their authors’ own code, run at published parameters on the same cases,
+produces delta within 2x of 4.40 dB and alpha in the correct direction
+
+CBraMod adds nothing
+
+A frozen probe on the same windows beats four band powers with p < 0.05 and
+a paired difference above +0.13, on held-out cases
+
+Sevo sign flip
+
+With measured (not end-tidal) effect-site sevoflurane concentrations, the fitted
+amplitude is positive and EC50 stable across ke0 choices
+
+A second, independent propofol cohort gives an attributable share above 0.6, or
+Attributable share 23-37
+the quintile estimator is shown to under-estimate because concentration and
+per cent
+time are collinear in maintenance
+Pre-induction baseline
+invalid
+
+A calibrated recording shows pre-induction exponent in the 1.0-1.6 range with
+20-40 Hz falling at induction
+
+9. Provenance and reproducibility
+Number
+
+Where it comes from
+
+Re-runnable from this repo
+
+Liley 28.0x, 12.9x, fitted parameters
+
+this repository
+
+yes
+
+CBraMod 0.608 vs 0.553, p = 0.07
+
+this repository
+
+yes, given the VitalDB feature
+cache
+
+Sevo sign flip, EC50 shift
+
+this repository
+
+yes, given the feature cache
+
+Attributable shares, quintile table
+
+this repository
+
+yes
+
+Pre-induction / EMG check
+
+this repository
+
+yes
+
+CMM_NMDA (delta 24 dB below
+beta, f^-7)
+
+modelling team, Gate 0 run, 25
+Dec 2026
+
+no — cited, not reproduced
+
+Costa 2016 (+0.51 dB delta, -0.40 dB modelling team, Gate 0 run, 25
+alpha)
+Dec 2026
+
+no — cited, not reproduced
+
+The VitalDB recordings are not redistributed here (data use agreement). The repository re-runs every
+check from the derived feature files and the recorded fit outputs; regenerating those from raw EEG
+requires the VitalDB access that produced them, which is documented step by step.
+
+One result the team produced is deliberately excluded from the findings: a Wilson-Cowan twin on a
+published connectome that did not beat its matched-capacity null. Its numbers were supplied to us but the
+check cannot be re-run from this repository, so it is named here and not claimed.
+
+10. How to use the gate
+Give the harness a recording with a concentration series and a target with its source. It returns the three
+estimators, the attributable share, the concentration window covered, and a pass or fail on the estimator
+you chose — and it prints the target and its source on the output, so a reader can see what was compared
+against what.
+It is a gate, not a certificate. A model that passes has not been caught making these four mistakes on this
+data. A model that fails has been caught, and the failure is printed with its estimand so it can be argued
+with rather than dismissed.
+
+
