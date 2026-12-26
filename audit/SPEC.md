@@ -1,0 +1,68 @@
+# cnseeg-audit: the estimand and the input contract
+
+Two things have to be fixed before any audit code exists, or the harness ends up
+measuring whatever its implementation happens to compute.
+
+## 1. The epoch table
+
+One row per epoch. This is the only input the harness accepts, and every
+customer adapter produces it.
+
+| column | unit | required | meaning |
+|---|---|---|---|
+| `case_id` | string | yes | one recording, one subject; never reused across subjects |
+| `t` | seconds | yes | epoch centre, strictly increasing within a case |
+| `ce` | ug/mL (propofol) or vol% (volatile) | yes | the concentration the model was driven by, at the epoch |
+| `observed` | dB | yes | the measured effect: the band power or index under audit, in dB |
+| `artifact` | 0/1 | no | 1 marks an epoch the customer's own pipeline rejects |
+| `awake` | dB | no | a pre-induction reference, if one exists |
+| `prediction` | dB | no | the model's own output, if it was exported per epoch |
+
+Rules: a case has at least 20 epochs after masking, `ce` is positive, `t` is
+strictly increasing, and no value is NaN or infinite. A case that breaks a rule
+is rejected with the reason, never silently dropped.
+
+## 2. The estimand
+
+**Raw swing**: p95 minus p5 of `observed` across the scored epochs. This is the
+number most published targets are stated in.
+
+**Attributable share**: the effect is averaged inside five concentration bins
+(equal counts, not equal widths), the five bin means are regressed on the five
+bin centres, and the fitted change across the observed concentration range
+(p95 minus p5 of `ce`) is divided by the raw swing.
+
+    share = slope(bin means ~ bin centres) * (ce_p95 - ce_p5) / raw_swing
+
+Properties the definition is chosen for:
+
+- it is **signed**: positive means the effect rises with concentration. A
+  max-minus-min share cannot be negative, so on a null signal it returns a floor
+  of about 0.15 and reports an effect that is not there. That is why it is not
+  used.
+- it is **unbiased at the null**: across 50 seeds the null arm's median is
+  -0.001 and its 95th percentile is +0.033.
+- it uses **bin means, not a fitted curve**: a four-parameter Emax fitted to the
+  same epochs can always find structure in noise, which is the failure the gate
+  exists to catch.
+
+**Emax swing** (used only for the amplitude gate, never for the share): a
+four-parameter Emax fitted on a fixed grid with the amplitude and offset solved
+in closed form, evaluated across the scored concentration range.
+
+## 3. Tolerances
+
+| quantity | tolerance | why |
+|---|---|---|
+| null arm, median share | within 0.05 of zero | a null must not produce an effect |
+| null arm, 95th percentile | below 0.10 | the detection floor of a run |
+| designed share recovery | within 0.15 of the arm's ground truth | noise at the stated epoch count |
+| amplitude ratio | inside 0.5 to 2.0, same sign in at least 80 per cent of cases | a factor of two is the smallest band a reviewer accepts as "the right order" |
+| mask sensitivity | share moves by at most 0.20 | less than the effect being measured |
+| lag sensitivity | at least 50 per cent of the share survives | a borrowed constant must not decide the answer |
+
+Ground truth for a synthetic arm is the estimand computed on the noise-free
+signal, aggregated across the arm. The benchmark label is therefore the same
+quantity the estimator computes, evaluated where no noise exists; a separate
+test verifies the generator against an independent regression, so the label is
+not merely the estimator agreeing with itself.

@@ -8,3 +8,4 @@ version: `git checkout step-042` returns the tree to exactly that step.
 | 001 | Installable `cnseeg-audit` package with a versioned CLI | `pytest tests/test_cli_smoke.py` (4 passed) |
 | 002 | Measurement layer: p95-p5 swing, maintenance and artifact masks, quintile attributable share, Emax grid fit, first-order lag; deterministic synthetic benchmark with arms at 0.51/0.20/0.05/0.00 and a known ground-truth share | `pytest tests/test_metrics.py tests/test_synthetic.py` (17 passed) |
 | 003 | Signed attributable share (bin means regressed on bin centres) and a concentration-decorrelated nuisance: a null arm now returns -0.00 median instead of a +0.15 floor | `pytest tests/test_null_arm.py` (50 seeds, median < 0.05, p95 < 0.10) |
+| 004 | SPEC.md fixing the estimand, the epoch-table contract and every tolerance; schema validator that rejects a bad table with a reason | `pytest tests/test_schema.py` (8 passed) |
