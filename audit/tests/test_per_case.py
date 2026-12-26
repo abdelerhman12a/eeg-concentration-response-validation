@@ -81,7 +81,7 @@ def test_verify_compares_the_per_case_block(tmp_path):
     run = tmp_path / "run"
     proc = subprocess.run([sys.executable, "-m", "cnseeg_audit.cli", "demo", "--out", str(run),
                            "--cases", "2"], capture_output=True, text=True, cwd=str(ROOT))
-    assert proc.returncode in (0, 1, 3, 4), proc.stderr
+    assert proc.returncode in (0, 1, 2, 3, 4), proc.stderr
     result = json.loads((run / "gates.json").read_text())
     if not result.get("per_case"):
         return  # a single case per arm records no per-case block

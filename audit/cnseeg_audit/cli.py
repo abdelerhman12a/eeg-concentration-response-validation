@@ -264,8 +264,9 @@ def _demo(args):
 # reads the status code, not the reasons, and "no failures" once read as "release".
 EXIT_PASS = 0
 EXIT_FAIL = 1
-EXIT_INDETERMINATE = 4
+EXIT_REFUSED = 2
 EXIT_WITHHELD = 3
+EXIT_INDETERMINATE = 4
 
 
 def exit_code_for(result):
@@ -410,7 +411,13 @@ def _run(args):
         print("written to %s" % out)
     if result.get("verdict_withheld"):
         return EXIT_WITHHELD
-    if rejected or result["cases"] == 0:
+    if result["cases"] == 0:
+        # Nothing was judged: the table itself was refused. A buyer's CI has to be able to tell
+        # this from a model that ran and failed a gate, so it gets its own code.
+        if not args.json:
+            print("not judged: input refused")
+        return EXIT_REFUSED
+    if rejected:
         return EXIT_FAIL
     code = exit_code_for(result)
     if code == EXIT_INDETERMINATE and not args.json:

@@ -86,7 +86,7 @@ def test_the_customer_path_holds_together(tmp_path):
     proc = cli("run", "--clock-uncertainty", "0", "--data", epochs, "--predictions", predictions, "--context", context,
                "--out", run, expect=None)
     # The run's own verdict may fail on data this simple; what matters here is the chain.
-    assert proc.returncode in (0, 1, 3, 4), proc.stderr
+    assert proc.returncode in (0, 1, 2, 3, 4), proc.stderr
     assert "matched to epochs by timestamp" in proc.stdout
 
     gates = json.loads((run / "gates.json").read_text())

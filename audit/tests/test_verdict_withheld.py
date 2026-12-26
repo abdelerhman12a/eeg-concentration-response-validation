@@ -84,7 +84,7 @@ def test_an_explicit_zero_is_a_statement_and_allows_a_verdict(tmp_path):
     table, context, predictions = build(tmp_path, uncertainty=None)
     proc = cli("run", "--clock-uncertainty", "0", "--data", table, "--predictions", predictions,
                "--context", context, "--out", tmp_path / "out")
-    assert proc.returncode in (0, 1, 3, 4), proc.stderr
+    assert proc.returncode in (0, 1, 2, 3, 4), proc.stderr
     assert "Verdict withheld" not in (tmp_path / "out" / "report.md").read_text()
     gates = json.loads((tmp_path / "out" / "gates.json").read_text())
     assert gates["clock_uncertainty"] == {"seconds": 0.0, "source": "asserted by the caller"}
@@ -130,7 +130,7 @@ def test_a_moved_epoch_is_a_warning_when_the_gates_do_not_move(tmp_path):
 
     proc = cli("run", "--data", table, "--predictions", predictions, "--context", context,
                "--sweep", sweep_file, "--out", tmp_path / "out")
-    assert proc.returncode in (0, 1, 3, 4), proc.stdout + proc.stderr
+    assert proc.returncode in (0, 1, 2, 3, 4), proc.stdout + proc.stderr
     report = (tmp_path / "out" / "report.md").read_text()
     assert "Verdict withheld" not in report
     assert "Clock warning" in report

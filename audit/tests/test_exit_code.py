@@ -47,6 +47,15 @@ def test_a_run_with_an_undecided_gate_does_not_exit_zero(tmp_path):
     assert summary["indeterminate"] >= 1
 
 
+def test_a_refused_table_exits_two_not_one(tmp_path):
+    out = example(tmp_path, 6)
+    broken = tmp_path / "broken.csv"
+    broken.write_text("case_id,t,observed\nA,1,2\n")
+    proc = cli("run", "--clock-uncertainty", "0", "--data", str(broken), "--amplitude", "6",
+               "--out", str(tmp_path / "refused"), "--provenance", "customer")
+    assert proc.returncode == 2, proc.stdout + proc.stderr
+
+
 def test_a_failed_gate_exits_one(tmp_path):
     out = example(tmp_path, 6)
     proc = cli("run", "--clock-uncertainty", "0", "--data", str(out / "epochs.csv"),
