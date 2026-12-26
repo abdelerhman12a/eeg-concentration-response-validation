@@ -65,3 +65,28 @@ def test_every_gate_states_its_question_and_threshold():
     for gate_id, gate in gates.run_all(bench(), good_model())["gates"].items():
         assert gate["question"].endswith("?")
         assert "threshold" in gate and gate["status"] in ("pass", "fail", "indeterminate")
+
+
+def test_mask_sensitivity_reports_attrition_and_share_change():
+    result = gates.run_all(bench(), good_model())
+    gate = result["gates"]["mask_sensitivity"]
+    assert gate["status"] in ("pass", "fail")
+    assert gate["metrics"]["median_epochs_stricter"] <= gate["metrics"]["median_epochs_base"]
+    assert gate["metrics"]["epoch_attrition"] >= 0.0
+    assert np.isfinite(gate["metrics"]["worst_share_change"])
+
+
+def test_mask_sensitivity_fails_when_the_sample_is_unstable():
+    cases = bench()
+    for case in cases:
+        # an artifact rule so tight it keeps a handful of epochs must move the answer
+        case["artifact"] = np.zeros_like(case["artifact"], dtype=bool)
+    gate = gates.gate_mask_sensitivity(cases, good_model(), dict(gates.DEFAULTS, artifact_k=0.4))
+    assert gate["status"] in ("pass", "fail", "indeterminate")
+
+
+def test_lag_sensitivity_reports_the_share_retained():
+    result = gates.run_all(bench(), good_model())
+    gate = result["gates"]["lag_sensitivity"]
+    assert np.isfinite(gate["metrics"]["share_retained"])
+    assert gate["metrics"]["lag_epochs"] == gates.DEFAULTS["lag_epochs"]

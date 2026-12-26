@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .metrics import artifact_mask, attributable_share, maintenance_mask, signed_change, swing
+from .metrics import artifact_mask, attributable_share, lag, maintenance_mask, signed_change, swing
 
 DEFAULTS = {
     "maintenance_threshold": 0.002,
@@ -25,6 +25,8 @@ DEFAULTS = {
 GATE_IDS = (
     "amplitude_sign",
     "attributable_share",
+    "mask_sensitivity",
+    "lag_sensitivity",
     "awake_baseline",
 )
 
@@ -112,6 +114,66 @@ def gate_attributable_share(rows, cfg):
     }
 
 
+def gate_mask_sensitivity(cases, model, cfg):
+    """Does a preprocessing choice move the answer more than the effect?"""
+    base = _rows(cases, model, cfg)
+    tight = _rows(cases, model, cfg, threshold=cfg["maintenance_threshold"] * 0.5)
+    strict = _rows(cases, model, cfg, k=cfg["artifact_k"] / 1.5)
+    base_share = _median(base, "share")
+    tight_share = _median(tight, "share")
+    strict_share = _median(strict, "share")
+    epochs_base = float(np.median([r["epochs"] for r in base])) if base else float("nan")
+    epochs_tight = float(np.median([r["epochs"] for r in tight])) if tight else float("nan")
+    attrition = 1.0 - (epochs_tight / epochs_base) if epochs_base else float("nan")
+    changes = [abs(v - base_share) for v in (tight_share, strict_share)
+               if np.isfinite(v) and np.isfinite(base_share)]
+    worst = max(changes) if changes else float("nan")
+    status = "pass" if (np.isfinite(worst) and worst <= cfg["mask_share_tolerance"]) else "fail"
+    if not base:
+        status = "indeterminate"
+    return {
+        "id": "mask_sensitivity",
+        "question": "Does a preprocessing choice that changes the sample change the answer more than the effect being measured?",
+        "status": status,
+        "metrics": {
+            "share_base": base_share,
+            "share_stricter_threshold": tight_share,
+            "share_stricter_artifact_rule": strict_share,
+            "worst_share_change": worst,
+            "epoch_attrition": attrition,
+            "median_epochs_base": epochs_base if np.isfinite(epochs_base) else None,
+            "median_epochs_stricter": epochs_tight if np.isfinite(epochs_tight) else None,
+        },
+        "threshold": {"max_share_change": cfg["mask_share_tolerance"]},
+    }
+
+
+def gate_lag_sensitivity(cases, model, cfg):
+    """Does a pharmacokinetic lag borrowed from another agent survive?"""
+    base = _rows(cases, model, cfg)
+    lagged = []
+    for case in cases:
+        mask = maintenance_mask(case["ce"], cfg["maintenance_threshold"]) & artifact_mask(case["observed"], cfg["artifact_k"])
+        ce, y = case["ce"][mask], case["observed"][mask]
+        if ce.size < cfg["min_epochs"]:
+            continue
+        lagged.append(attributable_share(lag(ce, cfg["lag_epochs"]), y))
+    share_base = _median(base, "share")
+    share_lag = float(np.median(lagged)) if lagged else float("nan")
+    kept = (share_lag / share_base) if np.isfinite(share_lag) and abs(share_base) > 1e-9 else float("nan")
+    status = "pass" if (np.isfinite(kept) and kept >= cfg["lag_share_fraction"]) else "fail"
+    if not base or not lagged:
+        status = "indeterminate"
+    return {
+        "id": "lag_sensitivity",
+        "question": "Does a pharmacokinetic lag borrowed from another agent survive as a regressor?",
+        "status": status,
+        "metrics": {"share_unlagged": share_base, "share_lagged": share_lag,
+                    "share_retained": kept, "lag_epochs": cfg["lag_epochs"]},
+        "threshold": {"min_share_retained": cfg["lag_share_fraction"]},
+    }
+
+
 def gate_awake_baseline(cases, cfg):
     rows = []
     for case in cases:
@@ -141,6 +203,8 @@ def run_all(cases, model, cfg=None):
     results = {
         "amplitude_sign": gate_amplitude_sign(rows, cfg),
         "attributable_share": gate_attributable_share(rows, cfg),
+        "mask_sensitivity": gate_mask_sensitivity(cases, model, cfg),
+        "lag_sensitivity": gate_lag_sensitivity(cases, model, cfg),
         "awake_baseline": gate_awake_baseline(cases, cfg),
     }
     passed = sum(1 for r in results.values() if r["status"] == "pass")
