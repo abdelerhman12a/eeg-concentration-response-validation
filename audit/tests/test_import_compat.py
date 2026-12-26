@@ -77,11 +77,33 @@ def test_a_non_numeric_value_is_rejected_rather_than_read_as_zero(tmp_path):
         adapters.load_cases(write(tmp_path, text))
 
 
-def test_out_of_order_timestamps_are_sorted_or_refused_never_silently_reordered(tmp_path):
+def test_out_of_order_timestamps_are_refused_not_silently_reordered(tmp_path):
+    # sorting here would break alignment with a prediction export matched by index
     body = rows().splitlines(keepends=True)
     shuffled = "".join([body[0], body[3], body[1], body[2]] + body[4:])
-    cases = adapters.load_cases(write(tmp_path, HEADER + shuffled))
-    assert np.all(np.diff(cases[0]["t"]) > 0), "loaded timestamps must be strictly increasing"
+    with pytest.raises(ValueError) as excinfo:
+        adapters.load_cases(write(tmp_path, HEADER + shuffled))
+    assert "strictly increasing" in str(excinfo.value)
+
+
+def test_duplicate_timestamps_are_refused(tmp_path):
+    body = rows().splitlines(keepends=True)
+    with pytest.raises(ValueError):
+        adapters.load_cases(write(tmp_path, HEADER + "".join([body[0], body[1], body[1]] + body[2:])))
+
+
+def test_infinity_is_refused_at_load(tmp_path):
+    text = HEADER + rows().replace("1.000,", "inf,", 1)
+    with pytest.raises(ValueError) as excinfo:
+        adapters.load_cases(write(tmp_path, text))
+    assert "inf or nan" in str(excinfo.value)
+
+
+def test_an_excel_bom_does_not_break_the_header(tmp_path):
+    path = tmp_path / "epochs.csv"
+    path.write_text("\ufeff" + HEADER + rows(), encoding="utf-8")
+    cases = adapters.load_cases(path)
+    assert len(cases) == 1 and cases[0]["observed"].size == 40
 
 
 def test_a_single_epoch_case_is_rejected_by_the_schema(tmp_path):

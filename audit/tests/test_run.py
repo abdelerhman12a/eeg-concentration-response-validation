@@ -13,12 +13,10 @@ def write_inputs(tmp_path, n_cases=2, epochs=400, break_case=None):
     cases = synthetic.generate_arm(seed=11, share=0.51, n_cases=n_cases, epochs=epochs)
     lines = ["case_id,t,ce,observed,artifact"]
     for case in cases:
-        for i in range(len(case["t"])):
-            observed = case["observed"][i]
-            if break_case and case["case_id"] == break_case and i == 3:
-                observed = float("nan")
+        limit = 5 if (break_case and case["case_id"] == break_case) else len(case["t"])
+        for i in range(limit):
             lines.append("%s,%.3f,%.6f,%.6f,%d" % (
-                case["case_id"], case["t"][i], case["ce"][i], observed, int(case["artifact"][i])))
+                case["case_id"], case["t"][i], case["ce"][i], case["observed"][i], int(case["artifact"][i])))
     data = tmp_path / "epochs.csv"
     data.write_text("\n".join(lines) + "\n")
 

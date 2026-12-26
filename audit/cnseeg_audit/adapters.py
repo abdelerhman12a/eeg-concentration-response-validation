@@ -15,9 +15,16 @@ REQUIRED = ("case_id", "t", "ce", "observed")
 
 
 def load_cases(path, awake_epochs=40):
-    """Load one row per epoch. Columns: case_id, t, ce, observed [, artifact, awake]."""
+    """Load one row per epoch. Columns: case_id, t, ce, observed [, artifact, awake].
+
+    Row order inside a case is preserved exactly as sent. Sorting it here would
+    silently break alignment with a prediction export, which is matched by epoch
+    index, so an out-of-order or duplicated timestamp is refused instead.
+    """
     path = Path(path)
-    rows = list(csv.DictReader(path.open(newline="")))
+    # Excel writes a UTF-8 BOM, which would otherwise turn "case_id" into a column
+    # nobody recognises and every case into a rejection for the wrong reason.
+    rows = list(csv.DictReader(path.open(newline="", encoding="utf-8-sig")))
     if not rows:
         raise ValueError("%s has no rows" % path)
     missing = [c for c in REQUIRED if c not in rows[0]]
@@ -30,18 +37,26 @@ def load_cases(path, awake_epochs=40):
 
     cases = []
     for case_id, rs in by_case.items():
-        rs.sort(key=lambda r: float(r["t"]))
-        ce = np.array([float(r["ce"]) for r in rs], dtype=float)
-        observed = np.array([float(r["observed"]) for r in rs], dtype=float)
+        try:
+            ce = np.array([float(r["ce"]) for r in rs], dtype=float)
+            observed = np.array([float(r["observed"]) for r in rs], dtype=float)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("%s: a value is not a number (%s)" % (case_id, exc))
+        if not (np.all(np.isfinite(ce)) and np.all(np.isfinite(observed))):
+            raise ValueError("%s: a value is inf or nan; a non-finite number would poison every fit" % case_id)
         artifact = np.array([str(r.get("artifact", "0")).lower() in ("1", "true", "yes") for r in rs], dtype=bool)
         if "awake" in rs[0]:
             awake = np.array([float(r["awake"]) for r in rs], dtype=float)
             awake = awake[np.isfinite(awake)]
         else:
             awake = observed[:awake_epochs]
+        t = np.array([float(r["t"]) for r in rs], dtype=float)
+        if t.size > 1 and not np.all(np.diff(t) > 0):
+            raise ValueError("%s: timestamps are not strictly increasing in the order sent; "
+                             "reordering here would break alignment with a prediction export" % case_id)
         cases.append({
             "case_id": case_id,
-            "t": np.array([float(r["t"]) for r in rs], dtype=float),
+            "t": t,
             "ce": ce,
             "observed": observed,
             "artifact": artifact,
