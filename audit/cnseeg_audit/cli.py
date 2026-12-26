@@ -44,7 +44,44 @@ def build_parser():
     run.add_argument("--out", default="runs/audit", help="output directory")
     run.add_argument("--json", action="store_true", help="print the result set as JSON")
 
+    example = sub.add_parser("example", help="write a worked customer dataset: an epoch table and two prediction exports")
+    example.add_argument("--out", default="examples/customer", help="directory to write into")
+    example.add_argument("--seed", type=int, default=7, help="generator seed")
+    example.add_argument("--cases", type=int, default=3, help="how many cases")
+    example.add_argument("--epochs", type=int, default=400, help="epochs per case")
+
     return parser
+
+
+def _example(args):
+    """Write the files a customer hands over, so the documented flow can be
+    reproduced with no data and no account."""
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    cases = synthetic.generate_arm(seed=args.seed, share=0.51, n_cases=args.cases, epochs=args.epochs)
+
+    epochs = out / "epochs.csv"
+    lines = ["case_id,t,ce,observed,artifact"]
+    for case in cases:
+        for i in range(len(case["t"])):
+            lines.append("%s,%.3f,%.6f,%.6f,%d" % (case["case_id"], case["t"][i], case["ce"][i],
+                                                    case["observed"][i], int(case["artifact"][i])))
+    epochs.write_text("\n".join(lines) + "\n")
+
+    good = models.EmaxModel(ec50=1.8, hill=2.5, amp=6.0)
+    # The negative example is a sign flip, not a lag: an 8-epoch lag on this slow
+    # concentration ramp barely moves the response and still passes, which is a
+    # fact worth knowing rather than a failing worth shipping in a README.
+    inverted = models.EmaxModel(ec50=1.8, hill=2.5, amp=-6.0)
+    for name, model in (("predictions.csv", good), ("predictions_inverted.csv", inverted)):
+        rows = ["case_id,prediction"]
+        for case in cases:
+            for value in model.predict(case["ce"], case_id=case["case_id"]):
+                rows.append("%s,%.6f" % (case["case_id"], value))
+        (out / name).write_text("\n".join(rows) + "\n")
+
+    print("wrote %s, %s and %s" % (epochs, out / "predictions.csv", out / "predictions_inverted.csv"))
+    return 0
 
 
 def _demo(args):
@@ -152,6 +189,8 @@ def main(argv=None):
         else:
             print("cnseeg-audit %s" % __version__)
         return 0
+    if args.command == "example":
+        return _example(args)
     if args.command == "demo":
         return _demo(args)
     if args.command == "run":

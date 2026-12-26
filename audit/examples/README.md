@@ -1,0 +1,41 @@
+# A worked audit, start to finish
+
+Three commands, no data, no account, no network. This is the whole product.
+
+    pip install -e .
+    cnseeg-audit example --out examples/customer
+
+That writes the files a customer hands over:
+
+    epochs.csv                 one row per epoch: case_id, t, ce, observed, artifact
+    predictions.csv            their model's output, one row per epoch: case_id, prediction
+    predictions_inverted.csv   the same model with its sign flipped
+
+Audit the model:
+
+    cnseeg-audit run --data examples/customer/epochs.csv \
+                     --predictions examples/customer/predictions.csv \
+                     --out runs/customer --provenance customer --threshold 0.02
+
+Expected: three cases submitted, three scored, no rejections, every gate PASS, exit 0,
+and five artefacts in `runs/customer/`.
+
+The same data with the inverted model:
+
+    cnseeg-audit run --data examples/customer/epochs.csv \
+                     --predictions examples/customer/predictions_inverted.csv \
+                     --out runs/inverted --provenance customer --threshold 0.02
+
+Expected: `amplitude_sign` fails, the run exits non-zero, and the report says FAIL in
+words rather than only in a JSON field.
+
+## Two things this example taught us, kept here rather than tidied away
+
+- A lagged copy of the same model, 8 epochs behind, still passes every gate on this
+  trajectory. The concentration ramp is slow enough that a small lag barely moves the
+  response, so a lag is not a reliable negative control and is not shipped as one.
+- `--threshold 0.02` is not a default to copy blindly. It is the maintenance threshold
+  in concentration units per epoch, and `SPEC.md` says it comes from the customer's own
+  epoch length and pharmacokinetics. On a 200-epoch case with the same trajectory the
+  built-in default of 0.002 selects no epochs at all and the run reports zero cases
+  scored, which is the behaviour `tests/test_run.py` pins down.
