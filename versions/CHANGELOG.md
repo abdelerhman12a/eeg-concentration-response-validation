@@ -4,6 +4,26 @@ Every version of the report is kept as a numbered artefact in this folder, as a 
 text. Nothing is overwritten without a new number. Page counts and SHA-256 prefixes are recorded so a
 copy can be checked against the one this changelog describes.
 
+## v1.5 — the attributable range, corrected
+
+File: `report-v1.5.pdf`, 8 pages, sha256 333a8f744eef1dfc.
+
+Section 1 stated that 23 to 37 per cent of the raw within-maintenance swing follows
+concentration. Section 6 of the same document has a table whose largest value is
+0.36, and `results/attributable.json` together with `results/alpha_swing.json`
+give 23.5 to 35.9 per cent by ratio of medians. The prose was one point above its
+own table, in the first quantitative claim a reader meets.
+
+The range now reads 23 to 36 per cent. Nothing else changed: no number was
+recomputed, no result was re-run, and no conclusion moves, because the underlying
+files already said 36.
+
+Found by `checks/check_report_numbers.py`, added in the same change, which
+re-derives fourteen numbers the report states from the JSON they came from and
+requires each to appear in the sentence that claims it. That check now runs inside
+`run_all.sh`, so the prose and the table cannot drift apart again without the
+suite failing.
+
 ## v1.4 — the licence, corrected
 
 File: `report-v1.4.pdf`, 8 pages, sha256 b27619348a5195c2.

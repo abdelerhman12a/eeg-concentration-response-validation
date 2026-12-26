@@ -1,6 +1,6 @@
 # A red-team benchmark for published CNS models: four checks that fail, and one preprocessing choice that decides the answer
 
-**Version 1.4, 26 December 2026.** Version 1.0 reported a sevoflurane sign flip that did not survive a controlled re-run; Section 5 states the correction. Version 1.4 corrects the VitalDB licence: the dataset is CC BY 4.0 and permits redistribution with attribution, so leaving the recordings out of the repository is a choice, not a condition (Section 9). This document reports checks that were run, not opinions about models.
+**Version 1.5, 26 December 2026.** Version 1.0 reported a sevoflurane sign flip that did not survive a controlled re-run; Section 5 states the correction. Version 1.4 corrected the VitalDB licence: the dataset is CC BY 4.0 and permits redistribution with attribution, so leaving the recordings out of the repository is a choice, not a condition (Section 9). Version 1.5 corrects the attributable range stated in Section 1 from 37 to 36 per cent, which disagreed with the Section 6 table and with `results/attributable.json`; `checks/check_report_numbers.py` now fails if the two ever disagree again. This document reports checks that were run, not opinions about models.
 Every number below came out of code in the accompanying repository, or is labelled with the source that
 produced it. Where a check cannot be re-run from this repository, it is named and excluded from the
 findings.
@@ -12,7 +12,7 @@ findings.
 A model of drug effect on the EEG makes a claim about amplitude, direction and time course. Most published
 claims are checked against a summary statistic — the change in band power between two states — that mixes
 the drug effect with surgical stimulation, co-administered drugs, arousal and epoch-level estimation noise.
-We measured how much of that statistic actually follows drug concentration: **23 to 37 per cent**, depending
+We measured how much of that statistic actually follows drug concentration: **23 to 36 per cent**, depending
 on the band and the estimator (Section 6). A model can pass a raw target and still be wrong about the drug,
 and a model can fail a raw target for reasons that have nothing to do with its pharmacology.
 
