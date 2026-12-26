@@ -344,11 +344,11 @@ def _doctor(args):
         print(json.dumps(report, indent=2, sort_keys=True))
     else:
         if report["ok"]:
-            print("cnseeg-audit doctor: this run would start")
+            print("cnseeg-audit doctor: these inputs and settings would be accepted")
         else:
             print("cnseeg-audit doctor: this run would fail")
         for note in report["notes"]:
-            print("  ok: %s" % note)
+            print("  %s: %s" % (note["state"], note["text"]))
         for problem in report["problems"]:
             print("  fail: %s" % problem)
     return 0 if report["ok"] else 1

@@ -90,3 +90,33 @@ def test_the_doctor_and_the_run_refuse_with_the_same_words(tmp_path):
     assert run.returncode == 2
     doctor_words = report["problems"][0].split(":")[0]
     assert doctor_words in run.stderr
+
+
+def test_a_check_that_could_not_run_is_not_reported_as_passed(tmp_path):
+    """A doctor that says "ok" for work it never did is worse than no doctor."""
+    from cnseeg_audit import doctor
+
+    predictions = tmp_path / "p.csv"
+    predictions.write_text("case_id,t,prediction\nr,0,1\nr,4,1\n")
+    broken = tmp_path / "broken.edf"
+    broken.write_bytes(b"0       X X X X")  # not a header the reader will accept
+    dosing_path = tmp_path / "d.csv"
+    dosing_path.write_text("time_s,concentration\n0,1\n")
+
+    report = doctor.check(file=broken, channel="EEG Fpz-Cz", dosing_path=dosing_path,
+                          predictions=predictions, epoch_seconds=4.0)
+    assert not report["ok"]
+    matching = [note for note in report["notes"] if "find a prediction" in note["text"]]
+    assert matching, report["notes"]
+    assert matching[0]["state"] == "not checked", matching[0]
+    assert all(note["state"] != "ok" or "prediction" not in note["text"] or
+               "matched by time" in note["text"] for note in report["notes"])
+
+
+def test_a_clean_doctor_promises_acceptance_not_a_passing_verdict(tmp_path):
+    """Acceptance is what the doctor can know; gate outcomes are the run's to report."""
+    example, dosing_path = make_inputs(tmp_path)
+    proc = cli("doctor", "--file", example / "epochs.csv", "--channel", "c1",
+               "--dosing", dosing_path)
+    assert "would be accepted" in proc.stdout or "would fail" in proc.stdout
+    assert "would pass" not in proc.stdout
