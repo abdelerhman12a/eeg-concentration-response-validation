@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from .models import NullModel
 from .metrics import artifact_mask, attributable_share, lag, maintenance_mask, signed_change, swing
 
 DEFAULTS = {
@@ -27,6 +28,7 @@ GATE_IDS = (
     "attributable_share",
     "mask_sensitivity",
     "lag_sensitivity",
+    "positive_control",
     "awake_baseline",
 )
 
@@ -174,6 +176,50 @@ def gate_lag_sensitivity(cases, model, cfg):
     }
 
 
+def gate_positive_control(benchmark, cfg):
+    """Calibrate the estimator on arms whose drug share is known.
+
+    The share is measured from the observed signal, so this gate does not depend
+    on the model under audit: it asks whether the harness itself recovers a known
+    share and refuses an arm that carries none. Its null arm sets the detection
+    floor for the run.
+    """
+    arms = {}
+    for share, cases in sorted(benchmark.items()):
+        rows = _rows(cases, NullModel(), cfg)
+        arms[str(share)] = {
+            "recovered_share": _median(rows, "share"),
+            "true_share": float(np.median([c["true_share"] for c in cases])),
+            "cases": len(rows),
+        }
+    floor = arms.get("0.0", {}).get("recovered_share", float("nan"))
+    margin = cfg["null_margin"]
+    for share, arm in arms.items():
+        recovered = arm["recovered_share"]
+        arm["detected"] = bool(np.isfinite(recovered) and np.isfinite(floor) and recovered > floor + margin)
+        if float(share) > 0:
+            arm["error"] = recovered - arm["true_share"]
+    positives = [(float(s), a) for s, a in arms.items() if float(s) > 0]
+    detected = [s for s, a in positives if a["detected"]]
+    errors = [abs(a["error"]) for _, a in positives if np.isfinite(a.get("error", float("nan")))]
+    worst_error = max(errors) if errors else float("nan")
+    null_refused = not arms.get("0.0", {}).get("detected", True)
+    status = "pass" if (null_refused and detected and np.isfinite(worst_error)
+                        and worst_error <= cfg["share_tolerance"]) else "fail"
+    return {
+        "id": "positive_control",
+        "question": "Does the harness pass what it should pass and refuse a null?",
+        "status": status,
+        "metrics": {
+            "arms": arms,
+            "null_floor": floor,
+            "detection_limit_share": min(detected) if detected else None,
+            "worst_share_error": worst_error,
+        },
+        "threshold": {"share_tolerance": cfg["share_tolerance"], "null_margin": margin},
+    }
+
+
 def gate_awake_baseline(cases, cfg):
     rows = []
     for case in cases:
@@ -196,7 +242,7 @@ def gate_awake_baseline(cases, cfg):
     }
 
 
-def run_all(cases, model, cfg=None):
+def run_all(cases, model, benchmark=None, cfg=None):
     """Run every gate that exists in this version and return the result set."""
     cfg = dict(DEFAULTS, **(cfg or {}))
     rows = _rows(cases, model, cfg)
@@ -207,6 +253,8 @@ def run_all(cases, model, cfg=None):
         "lag_sensitivity": gate_lag_sensitivity(cases, model, cfg),
         "awake_baseline": gate_awake_baseline(cases, cfg),
     }
+    if benchmark is not None:
+        results["positive_control"] = gate_positive_control(benchmark, cfg)
     passed = sum(1 for r in results.values() if r["status"] == "pass")
     return {
         "model": model.describe(),

@@ -90,3 +90,33 @@ def test_lag_sensitivity_reports_the_share_retained():
     gate = result["gates"]["lag_sensitivity"]
     assert np.isfinite(gate["metrics"]["share_retained"])
     assert gate["metrics"]["lag_epochs"] == gates.DEFAULTS["lag_epochs"]
+
+
+def test_positive_control_refuses_the_null_arm():
+    benchmark = synthetic.generate_benchmark(seed=42, n_cases=6, epochs=400)
+    result = gates.run_all(benchmark[0.51], good_model(), benchmark=benchmark)
+    gate = result["gates"]["positive_control"]
+    assert gate["metrics"]["arms"]["0.0"]["detected"] is False
+    assert gate["status"] == "pass"
+
+
+def test_positive_control_recovers_the_top_arm_within_tolerance():
+    benchmark = synthetic.generate_benchmark(seed=42, n_cases=6, epochs=400)
+    gate = gates.run_all(benchmark[0.51], good_model(), benchmark=benchmark)["gates"]["positive_control"]
+    top = gate["metrics"]["arms"]["0.51"]
+    assert abs(top["error"]) <= gates.DEFAULTS["share_tolerance"]
+    assert top["detected"] is True
+
+
+def test_positive_control_names_the_detection_limit():
+    benchmark = synthetic.generate_benchmark(seed=42, n_cases=6, epochs=400)
+    gate = gates.run_all(benchmark[0.51], good_model(), benchmark=benchmark)["gates"]["positive_control"]
+    limit = gate["metrics"]["detection_limit_share"]
+    assert limit is not None and 0.0 < limit <= 0.51
+
+
+def test_positive_control_does_not_depend_on_the_model_under_audit():
+    benchmark = synthetic.generate_benchmark(seed=42, n_cases=4, epochs=300)
+    a = gates.run_all(benchmark[0.51], good_model(), benchmark=benchmark)["gates"]["positive_control"]
+    b = gates.run_all(benchmark[0.51], models.NullModel(), benchmark=benchmark)["gates"]["positive_control"]
+    assert a["metrics"]["null_floor"] == b["metrics"]["null_floor"]
