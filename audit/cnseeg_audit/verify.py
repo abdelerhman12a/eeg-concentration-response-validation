@@ -128,6 +128,11 @@ def rebuild(result, manifest, root, inputs_dir=None):
                                                      "problems": problems})
     if not accepted:
         raise runschema.RunSchemaError("no case from this run's data can be scored any more")
+    if isinstance(model, adapters.TimeKeyedPredictionModel):
+        # The predictions were matched by time when the run was made; match them the
+        # same way here, or the comparison is between two different pairings.
+        for case in accepted:
+            model.bind(case["case_id"], case["t"])
     fresh = gates.run_all(accepted, model, cfg=cfg or None,
                           synthetic_only=bool(config.get("provenance", "synthetic") == "synthetic"))
     return fresh, notes
@@ -140,6 +145,10 @@ def _rebuild_model(result, config, root, inputs_dir=None):
         return models.EmaxModel(ec50=described.get("ec50"), hill=described.get("hill"),
                                 amp=described.get("amp"), offset=described.get("offset", 0.0))
     predictions = config.get("predictions")
+    if kind == "csv-predictions-time" and predictions:
+        return adapters.TimeKeyedPredictionModel(
+            str(resolve_recorded(predictions, root, inputs_dir)),
+            tolerance=described.get("time_tolerance_seconds"))
     if kind in ("csv", "customer-csv", "csv-predictions") and predictions:
         return adapters.CsvPredictionModel(str(resolve_recorded(predictions, root, inputs_dir)))
     raise runschema.RunSchemaError("this build cannot rebuild the model kind %r" % (kind,))
