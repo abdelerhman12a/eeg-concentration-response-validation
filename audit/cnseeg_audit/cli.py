@@ -243,11 +243,16 @@ def _demo(args):
     config = {"seed": args.seed, "cases": args.cases, "epochs": args.epochs,
               "amplitude": args.amplitude, "arms": list(synthetic.ARMS)}
 
-    paths = report.write_all(result, matrix, None, out)
-    built = manifest.build(run_id, sys.argv, config, inputs=[], outputs=list(paths.values()), root=Path.cwd())
+    # The manifest is built once, before anything is written, so the timestamp in the report is
+    # the timestamp in manifest.json and the report can be re-rendered from it. Output hashes
+    # are added afterwards, to the manifest only: a document cannot record its own hash.
+    built = manifest.build(run_id, sys.argv, config, inputs=[], outputs=[], root=Path.cwd())
     paths = report.write_all(result, matrix, built, out)
-    built = manifest.build(run_id, sys.argv, config, inputs=[], outputs=list(paths.values()), root=Path.cwd())
-    manifest.write(built, out / "manifest.json")
+    final = manifest.build(run_id, sys.argv, config, inputs=[],
+                           outputs=[p for k, p in paths.items() if k != "manifest"],
+                           root=Path.cwd())
+    final["created_utc"] = built.get("created_utc")
+    manifest.write(final, out / "manifest.json")
     paths["manifest"] = str(out / "manifest.json")
 
     if args.json:
@@ -484,13 +489,14 @@ def _run(args):
     result["summary"]["state"] = state
     result["summary"]["exit_code"] = code
     extra = {"rejected_cases": rejected}
-    paths = report.write_all(result, matrix, None, out)
-    built = manifest.build(run_id, sys.argv, config, inputs=inputs, outputs=list(paths.values()),
+    built = manifest.build(run_id, sys.argv, config, inputs=inputs, outputs=[],
                            root=Path.cwd(), extra=extra)
     paths = report.write_all(result, matrix, built, out)
-    built = manifest.build(run_id, sys.argv, config, inputs=inputs, outputs=list(paths.values()),
+    final = manifest.build(run_id, sys.argv, config, inputs=inputs,
+                           outputs=[p for k, p in paths.items() if k != "manifest"],
                            root=Path.cwd(), extra=extra)
-    manifest.write(built, out / "manifest.json")
+    final["created_utc"] = built.get("created_utc")
+    manifest.write(final, out / "manifest.json")
     paths["manifest"] = str(out / "manifest.json")
 
     if args.json:
@@ -748,6 +754,11 @@ def _verify(args):
             for item in report["drift"]:
                 print("  %s: recorded %r, recomputed %r" % (
                     item["field"], item["recorded"], item["recomputed"]))
+        unbound = sorted(name for name, state in (report.get("rendered") or {}).items()
+                         if state == "unbound")
+        if unbound:
+            print("  documents not in the manifest, so not hash-checked: %s"
+                  % ", ".join(unbound))
         print("  inputs: %s" % report["inputs"])
         print("  environment: harness %s, python %s" % (
             report["environment"]["harness_version"], report["environment"]["python"]))

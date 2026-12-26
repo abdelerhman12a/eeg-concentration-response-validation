@@ -23,6 +23,7 @@ customer threshold; it may not supply the rules by which it is checked.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import platform
@@ -233,6 +234,44 @@ def compare(recorded, recomputed):
     return drift
 
 
+def check_rendered(run_dir, manifest):
+    """The documents the run recorded must still be the documents on disk.
+
+    A reviewer reads report.md, not gates.json, so a sentence edited in the report has to show
+    up here. The manifest records a hash of every output; this re-hashes each file at the path
+    the manifest names, which works wherever the run is read from. Two limits are reported
+    rather than hidden: a manifest cannot record its own hash, and a document in this directory
+    that the manifest does not name (a published bundle writes its own report next to a copy of
+    the run's manifest) is marked unbound instead of being called checked.
+    """
+    state, drift = {}, []
+    named = set()
+    for item in (manifest or {}).get("outputs", []) or []:
+        recorded = Path(item.get("path", ""))
+        name = recorded.name
+        if name not in ("report.md", "report.html"):
+            # gates.json and the matrix are compared leaf by leaf above; what is checked here
+            # is the document a person reads.
+            continue
+        named.add(name)
+        path = recorded if recorded.is_absolute() else Path(run_dir) / recorded
+        if not path.exists():
+            state[name] = "absent"
+            continue
+        actual = hashlib.sha256(path.read_bytes()).hexdigest()
+        if actual != item.get("sha256"):
+            state[name] = "differs"
+            drift.append({"field": "rendered.%s" % name,
+                          "recorded": (item.get("sha256") or "")[:16],
+                          "recomputed": actual[:16]})
+        else:
+            state[name] = "checked"
+    for name in ("report.md", "report.html"):
+        if name not in named and (Path(run_dir) / name).exists():
+            state[name] = "unbound"
+    return state, drift
+
+
 def verify_run(run_dir, root=None, inputs_dir=None):
     run_dir = Path(run_dir)
     gates_path = run_dir / "gates.json"
@@ -286,6 +325,8 @@ def verify_run(run_dir, root=None, inputs_dir=None):
     # what is checked is the raw files behind it, above.
     fresh["acquisition"] = result.get("acquisition")
     drift = compare(result, fresh)
+    rendered, rendered_drift = check_rendered(run_dir, manifest)
+    drift.extend(rendered_drift)
     recorded_runtime = result.get("runtime") or {}
     current_runtime = runschema.runtime_fingerprint()
     runtime_differs = {key: (recorded_runtime.get(key), current_runtime.get(key))
@@ -299,6 +340,7 @@ def verify_run(run_dir, root=None, inputs_dir=None):
         "state": summary.get("state"),
         "exit_code": summary.get("exit_code"),
         "drift": drift,
+        "rendered": rendered,
         "inputs": inputs["status"],
         "notes": notes,
         "environment": {
