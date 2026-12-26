@@ -78,27 +78,45 @@ def emax_swing(ce, params):
     return swing(params["amp"] * e + params["offset"])
 
 
-def quintile_share(ce, y, n=5):
-    """Share of the raw swing that tracks concentration, by concentration bins.
-
-    The conditional mean of the effect inside each concentration bin removes
-    epoch-level estimation noise without fitting a flexible curve to it, so a
-    signal that carries no drug effect cannot be talked into one.
-    """
+def bin_means(ce, y, n=5):
+    """Conditional means of the effect inside `n` concentration bins."""
     ce = np.asarray(ce, dtype=float)
     y = np.asarray(y, dtype=float)
     if ce.size < n * 2:
-        return float("nan")
+        return np.array([]), np.array([])
     edges = np.quantile(ce, np.linspace(0.0, 1.0, n + 1))
     edges[-1] += 1e-9
-    means = [float(np.mean(y[(ce >= edges[i]) & (ce < edges[i + 1])])) for i in range(n)
-             if np.any((ce >= edges[i]) & (ce < edges[i + 1]))]
-    if len(means) < 3:
+    centers, means = [], []
+    for i in range(n):
+        m = (ce >= edges[i]) & (ce < edges[i + 1])
+        if np.any(m):
+            centers.append(float(np.mean(ce[m])))
+            means.append(float(np.mean(y[m])))
+    return np.asarray(centers), np.asarray(means)
+
+
+def quintile_share(ce, y, n=5):
+    """Signed share of the raw swing that tracks concentration.
+
+    The effect is averaged inside concentration bins (which removes epoch-level
+    estimation noise without fitting a flexible curve to it) and the bin means
+    are regressed on the bin centres. The fitted change across the observed
+    concentration range, divided by the raw swing, is the share.
+
+    It is signed, and that matters: a max-minus-min share can never be negative,
+    so on a null signal it returns a positive floor of roughly 0.15 and the
+    harness would report a drug effect that is not there. Positive means the
+    effect rises with concentration.
+    """
+    centers, means = bin_means(ce, y, n)
+    if centers.size < 3:
         return float("nan")
     raw = swing(y)
     if not np.isfinite(raw) or abs(raw) < 1e-9:
         return float("nan")
-    return float((max(means) - min(means)) / raw)
+    slope = float(np.polyfit(centers, means, 1)[0])
+    ce_range = float(np.percentile(ce, 95) - np.percentile(ce, 5))
+    return float(slope * ce_range / raw)
 
 
 def attributable_share(ce, y):

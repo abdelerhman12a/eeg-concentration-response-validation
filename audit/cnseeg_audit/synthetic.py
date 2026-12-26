@@ -58,6 +58,16 @@ def generate_case(rng, share, epochs=400, artifact_rate=0.02):
         drift[i] = 0.3 * drift[i - 1] + rng.normal(0.0, 0.6)
 
     nuisance = _unit_range(stim + drift) * NUISANCE_PTP
+
+    # De-correlate the nuisance from the concentration curve. Real surgical
+    # nuisance does correlate with time, and that correlation is one of the
+    # things the gates exist to expose; but a benchmark arm whose ground truth
+    # is "no drug effect" has to carry no concentration information at all, or
+    # its own sampling noise becomes a fake attributable share.
+    f = np.linspace(-1.0, 1.0, epochs)
+    design = np.column_stack([np.ones(epochs), f, f ** 2, f ** 3, emax(ce, 2.2, 2.5)])
+    beta, *_ = np.linalg.lstsq(design, nuisance, rcond=None)
+    nuisance = nuisance - design @ beta + float(np.mean(nuisance))
     noise = rng.normal(0.0, 0.35, epochs)
 
     raw = share * drug + (1.0 - share) * nuisance

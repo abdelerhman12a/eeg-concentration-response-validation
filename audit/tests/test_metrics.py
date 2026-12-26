@@ -46,17 +46,26 @@ def test_fit_emax_recovers_a_known_curve():
     assert fit["r2"] > 0.98
 
 
-def test_quintile_share_is_small_when_the_effect_ignores_concentration():
+def test_quintile_share_is_near_zero_when_the_effect_ignores_concentration():
     rng = np.random.default_rng(0)
     ce = np.linspace(0.6, 3.0, 400)
-    y = rng.normal(0.0, 1.0, 400)
-    assert abs(quintile_share(ce, y)) < 0.35
+    shares = [quintile_share(ce, rng.normal(0.0, 1.0, 400)) for _ in range(50)]
+    assert abs(float(np.median(shares))) < 0.05, "a null signal must not produce a share"
+    assert np.percentile(shares, 95) < 0.10
 
 
 def test_quintile_share_is_large_when_the_effect_follows_concentration():
     ce = np.linspace(0.6, 3.0, 400)
     y = -6.0 * emax(ce, 1.8, 2.5) + np.random.default_rng(1).normal(0.0, 0.3, 400)
-    assert quintile_share(ce, y) > 0.7
+    assert abs(quintile_share(ce, y)) > 0.7
+
+
+def test_quintile_share_is_signed():
+    ce = np.linspace(0.6, 3.0, 400)
+    rising = 6.0 * emax(ce, 1.8, 2.5)
+    falling = -rising
+    assert quintile_share(ce, rising) > 0.5
+    assert quintile_share(ce, falling) < -0.5
 
 
 def test_attributable_share_delegates_to_the_quintile_estimator():
