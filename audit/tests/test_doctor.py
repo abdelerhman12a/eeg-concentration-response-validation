@@ -120,3 +120,48 @@ def test_a_clean_doctor_promises_acceptance_not_a_passing_verdict(tmp_path):
                "--dosing", dosing_path)
     assert "would be accepted" in proc.stdout or "would fail" in proc.stdout
     assert "would pass" not in proc.stdout
+
+
+def _recording(path, seconds=120.0, fs=25.0):
+    import math
+    import struct
+
+    def pad(text, width):
+        return text.encode("latin-1")[:width].ljust(width, b" ")
+
+    count = int(seconds * fs)
+    values = [int(1000 * math.sin(2 * math.pi * 10.0 * index / fs)) for index in range(count)]
+    header = (pad("0", 8) + pad("X X X X", 80) + pad("start", 80) + pad("01.01.26", 8)
+              + pad("00.00.00", 8) + pad("512", 8) + pad("", 44) + pad("1", 8)
+              + pad(str(count / fs), 8) + pad("1", 4))
+    block = (pad("EEG Fpz-Cz", 16) + pad("AgAg", 80) + pad("uV", 8)
+             + pad("-100", 8) + pad("100", 8) + pad("-32768", 8) + pad("32767", 8)
+             + pad("HP:0.1Hz LP:45Hz", 80) + pad(str(count), 8) + pad("", 32))
+    path.write_bytes(header + block + struct.pack("<%dh" % count, *values))
+    return path
+
+
+def test_the_doctor_notices_an_output_it_could_not_write(tmp_path):
+    """Accepting the inputs is only half a start: the result has to have somewhere to go.
+
+    Round 24's reviewers both bet on this one: valid inputs, an output path that cannot
+    take a result. A doctor that stays quiet there has promised something it never checked.
+    """
+    recording = _recording(tmp_path / "r.edf")
+    dosing_path = tmp_path / "d.csv"
+    dosing_path.write_text("time_s,concentration\n" + "\n".join(
+        "%g,%g" % (second, 0.2 + 1.6 * second / 120.0) for second in range(0, 125, 5)) + "\n")
+    out = tmp_path / "nodir" / "epochs.csv"
+
+    doctor = cli("doctor", "--file", recording, "--channel", "EEG Fpz-Cz",
+                 "--dosing", dosing_path, "--out", out)
+    assert doctor.returncode == 1
+    assert "does not exist" in doctor.stdout
+
+    run = cli("epochs", "--file", recording, "--channel", "EEG Fpz-Cz",
+              "--dosing", dosing_path, "--out", out)
+    assert run.returncode == 2
+    # the same sentence in both places: the doctor is not a second opinion
+    assert "does not exist" in run.stderr
+    assert "Traceback" not in run.stderr
+    assert not out.exists()

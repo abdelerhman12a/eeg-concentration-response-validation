@@ -132,6 +132,10 @@ def build_parser():
     epochs_cmd.add_argument("--json", action="store_true", help="print a summary as JSON")
 
     doctor_cmd = sub.add_parser("doctor", help="say what a run would refuse, without writing anything")
+    doctor_cmd.add_argument("--out", default=None,
+                            help="the path the run would write, to check it could be written")
+    doctor_cmd.add_argument("--out-is-dir", action="store_true",
+                            help="the output is a directory the run would write into")
     doctor_cmd.add_argument("--file", default=None, help="an EDF or EDF+ file")
     doctor_cmd.add_argument("--channel", default=None, help="the channel to measure")
     doctor_cmd.add_argument("--dosing", default=None, help="dosing CSV: time and concentration")
@@ -155,6 +159,9 @@ def _example(args):
     """Write the files a customer hands over, so the documented flow can be
     reproduced with no data and no account."""
     out = Path(args.out)
+    refused = _refuse_unwritable(out, out_is_dir=True)
+    if refused:
+        return refused
     out.mkdir(parents=True, exist_ok=True)
     cases = synthetic.generate_arm(seed=args.seed, share=0.51, n_cases=args.cases, epochs=args.epochs)
 
@@ -191,6 +198,19 @@ def _example(args):
     return 0
 
 
+def _refuse_unwritable(out, out_is_dir=False):
+    """Return an exit code when the output path would not take the result, else None.
+
+    The doctor and the run call this one function, so they cannot disagree about
+    whether an output path would take a result.
+    """
+    problem = doctor.output_problem(out, out_is_dir=out_is_dir)
+    if problem:
+        print(problem, file=sys.stderr)
+        return 2
+    return None
+
+
 def _demo(args):
     benchmark = synthetic.generate_benchmark(seed=args.seed, n_cases=args.cases, epochs=args.epochs)
     cases = benchmark[synthetic.ARMS[0]]
@@ -199,6 +219,9 @@ def _demo(args):
     matrix = vv40.build_matrix(result)
 
     out = Path(args.out)
+    refused = _refuse_unwritable(out, out_is_dir=True)
+    if refused:
+        return refused
     out.mkdir(parents=True, exist_ok=True)
     run_id = "demo-%s" % uuid.uuid4().hex[:12]
     config = {"seed": args.seed, "cases": args.cases, "epochs": args.epochs,
@@ -297,6 +320,9 @@ def _run(args):
     matrix = vv40.build_matrix(result)
 
     out = Path(args.out)
+    refused = _refuse_unwritable(out, out_is_dir=True)
+    if refused:
+        return refused
     out.mkdir(parents=True, exist_ok=True)
     run_id = "audit-%s" % uuid.uuid4().hex[:12]
     config = {"data": args.data, "predictions": args.predictions, "threshold": args.threshold,
@@ -339,7 +365,8 @@ def _doctor(args):
     report = doctor.check(file=args.file, channel=args.channel, dosing_path=args.dosing,
                           predictions=args.predictions, cohort_path=args.cohort,
                           epoch_seconds=args.epoch_seconds, band=args.band,
-                          microvolts=args.microvolts)
+                          microvolts=args.microvolts, out=args.out,
+                          out_is_dir=args.out_is_dir)
     if args.json:
         print(json.dumps(report, indent=2, sort_keys=True))
     else:
@@ -370,6 +397,9 @@ def _epochs(args):
     except (edf.EdfError, dosing.DosingError, spectral.SpectralError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
+    refused = _refuse_unwritable(args.out)
+    if refused:
+        return refused
     path = dosing.write_table(rows, args.out)
     context_path = Path(str(args.out) + ".context.json")
     context_path.write_text(json.dumps(
@@ -423,6 +453,9 @@ def _epochs_cohort(args):
     except (cohort.CohortError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
+    refused = _refuse_unwritable(args.out)
+    if refused:
+        return refused
     path = dosing.write_table(built["rows"], args.out)
     first = next(iter(built["contexts"].values()))
     context = dict(first)

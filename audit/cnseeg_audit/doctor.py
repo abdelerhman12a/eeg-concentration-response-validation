@@ -7,13 +7,53 @@ in the same order, and stops before anything is written.
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from . import adapters, cohort, dosing, edf
 
 
+def output_problem(out, out_is_dir=False):
+    """Would the run be able to write its result where it was told to?
+
+    Inputs being accepted is only half of a run starting. A read-only directory, a
+    missing parent, or a path already occupied by something else stops the run after
+    it has done all the work, and a doctor that stayed quiet about it has promised
+    something it never checked.
+    """
+    target = Path(out)
+    parent = target if out_is_dir else target.parent
+    if out_is_dir:
+        if target.exists() and not target.is_dir():
+            return "the output %s exists and is not a directory" % target
+        if target.exists():
+            return None if os.access(target, os.W_OK) else "the output directory %s is not writable" % target
+        # A run creates its own output directory, so what has to exist and be writable
+        # is the nearest directory above it.
+        ancestor = target.parent
+        while not ancestor.exists() and ancestor != ancestor.parent:
+            ancestor = ancestor.parent
+        if not ancestor.is_dir():
+            return "the output %s would be created under %s, which is not a directory" % (target, ancestor)
+        if not os.access(ancestor, os.W_OK):
+            return "the directory %s for the output %s is not writable" % (ancestor, target)
+        return None
+    else:
+        if target.exists() and target.is_dir():
+            return "the output %s is a directory, not a file" % target
+        if target.exists() and not os.access(target, os.W_OK):
+            return "the output %s is not writable" % target
+    if not parent.exists():
+        return "the directory %s for the output %s does not exist" % (parent, target)
+    if not parent.is_dir():
+        return "the output %s is meant to be inside %s, which is not a directory" % (target, parent)
+    if not os.access(parent, os.W_OK):
+        return "the directory %s for the output %s is not writable" % (parent, target)
+    return None
+
+
 def check(file=None, channel=None, dosing_path=None, predictions=None, cohort_path=None,
-          epoch_seconds=4.0, band=None, microvolts=False):
+          epoch_seconds=4.0, band=None, microvolts=False, out=None, out_is_dir=False):
     problems = []
     notes = []
 
@@ -24,6 +64,13 @@ def check(file=None, channel=None, dosing_path=None, predictions=None, cohort_pa
         # A check that needs something the doctor could not read has not passed: saying
         # "ok" there would be the doctor vouching for work it never did.
         notes.append({"state": "not checked", "text": text})
+
+    if out is not None:
+        problem = output_problem(out, out_is_dir=out_is_dir)
+        if problem:
+            problems.append(problem)
+        else:
+            ok("the output %s could be written" % out)
 
     if cohort_path:
         try:
