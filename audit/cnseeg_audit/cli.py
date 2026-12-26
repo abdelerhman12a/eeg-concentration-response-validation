@@ -307,6 +307,7 @@ def exit_code_for(result):
 
 
 REFUSAL_MARKER = "refused.json"
+SUPERSEDED_DIR = "superseded-by-refusal"
 RUN_ARTEFACTS = ("gates.json", "credibility_matrix.json", "report.md", "report.html",
                  "manifest.json")
 
@@ -322,10 +323,27 @@ def _record_refusal(out, reason, data=None):
     if not path.is_dir():
         return []
     stale = sorted(p.name for p in path.iterdir() if p.name in RUN_ARTEFACTS)
+    moved = []
+    if stale:
+        # Naming a stale pass in a marker is not enough: CI and reviewers open gates.json and
+        # report.md, not the marker. The earlier run's files are moved aside, not deleted, so a
+        # reader cannot pick up yesterday's verdict at today's path.
+        aside = path / SUPERSEDED_DIR
+        aside.mkdir(exist_ok=True)
+        for name in stale:
+            try:
+                (path / name).replace(aside / name)
+                moved.append(name)
+            except OSError:
+                pass
     payload = {"state": "refused", "exit_code": EXIT_REFUSED, "reason": reason,
                "data": str(data) if data else None, "stale_artefacts": stale,
-               "statement": ("this run was refused before any gate ran; the artefacts named here "
-                             "are from an earlier run and do not describe this input")}
+               "superseded_dir": SUPERSEDED_DIR if moved else None,
+               "moved_aside": moved,
+               "statement": ("this run was refused before any gate ran; anything an earlier run "
+                             "left here has been moved to %s and does not describe this input"
+                             % SUPERSEDED_DIR if moved else
+                             "this run was refused before any gate ran")}
     try:
         (path / REFUSAL_MARKER).write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
     except OSError:

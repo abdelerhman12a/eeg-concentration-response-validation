@@ -109,4 +109,10 @@ def test_a_refused_rerun_does_not_leave_yesterdays_pass(tmp_path):
     assert marker["state"] == "refused"
     assert marker["exit_code"] == 2
     assert "gates.json" in marker["stale_artefacts"]
-    assert "do not describe this input" in marker["statement"]
+    assert "does not describe this input" in marker["statement"]
+    # Naming the leftovers is not enough: yesterday's verdict must not sit at today's path.
+    assert not (run_dir / "gates.json").exists()
+    assert not (run_dir / "report.md").exists()
+    assert (run_dir / "superseded-by-refusal" / "gates.json").exists()
+    assert "gates.json" in marker["moved_aside"]
+    assert marker["superseded_dir"] == "superseded-by-refusal"
