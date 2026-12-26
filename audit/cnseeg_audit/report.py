@@ -36,10 +36,26 @@ def markdown(result, matrix, manifest=None):
     lines.append("# Audit run: %s" % model.get("name", "model"))
     lines.append("")
     counts = result.get("counts", {})
+    withheld = result.get("verdict_withheld")
+    if withheld:
+        lines.append("**Verdict withheld: %s.** %s" % (
+            withheld["reason"].replace("_", " ").upper(), withheld["statement"]))
+        lines.append("")
+        lines.append("Clock uncertainty %.3gs; per shift: %s." % (
+            withheld.get("clock_uncertainty_seconds") or 0,
+            ", ".join("%s moved %d, uncovered %d" % (shift, data["epochs_moved"],
+                                                     data["uncovered_epochs"])
+                      for shift, data in (withheld.get("shifts") or {}).items()) or "not recorded"))
+        lines.append("")
     lines.append("Cases submitted: %d, scored: %d, rejected: %d. Gates passed: %d of %d." % (
         counts.get("submitted", result.get("cases", 0)), result.get("cases", 0),
         counts.get("rejected", 0), result["summary"]["passed"], result["summary"]["gates"]))
     lines.append("")
+    if withheld:
+        lines.append("The gate outcomes below are what the harness measured; they are not a "
+                     "verdict on the concentration-response question while the clock "
+                     "sensitivity above stands.")
+        lines.append("")
     lines.append("| Gate | Question | Status |")
     lines.append("|---|---|---|")
     for gate_id, gate in result["gates"].items():
@@ -121,6 +137,10 @@ def html_document(result, matrix, manifest=None, title=None):
              "<title>%s</title>" % html.escape(title),
              "<style>%s</style>" % CSS, "</head><body>",
              "<h1>%s</h1>" % html.escape(title),
+             "%s" % (('<p class="withheld"><strong>Verdict withheld: %s.</strong> %s</p>' % (
+                 html.escape(result["verdict_withheld"]["reason"].replace("_", " ").upper()),
+                 html.escape(result["verdict_withheld"]["statement"])))
+                 if result.get("verdict_withheld") else ""),
              "<p>Cases submitted: %d, scored: %d, rejected: %d. Gates passed: %d of %d.</p>" % (
                  result.get("counts", {}).get("submitted", result.get("cases", 0)),
                  result.get("cases", 0), result.get("counts", {}).get("rejected", 0),

@@ -338,6 +338,7 @@ def _run(args):
     runschema.annotate(result, acquisition=acquisition, inputs=[{"path": str(Path(p).resolve()),
                                         "sha256": runschema.sha256_file(p)}
                                        for p in inputs])
+    runschema.withhold_for_timing(result, acquisition)
     extra = {"rejected_cases": rejected}
     paths = report.write_all(result, matrix, None, out)
     built = manifest.build(run_id, sys.argv, config, inputs=inputs, outputs=list(paths.values()),
@@ -358,8 +359,12 @@ def _run(args):
             print("  rejected %s: %s" % (rejection["case_id"], "; ".join(rejection["problems"])))
         for gate_id, gate in result["gates"].items():
             print("  %-20s %s" % (gate_id, gate["status"].upper()))
+        if result.get("verdict_withheld"):
+            print("  verdict withheld: %s" % result["verdict_withheld"]["reason"])
         print("written to %s" % out)
     clean = result["summary"]["failed"] == 0 and not rejected and result["cases"] > 0
+    if result.get("verdict_withheld"):
+        return 3
     return 0 if clean else 1
 
 

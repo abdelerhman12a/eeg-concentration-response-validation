@@ -66,6 +66,33 @@ def origin_for(gate_id, customer_threshold=False):
     return "default"
 
 
+TIMING_WITHHELD = (
+    "The concentration attached to each epoch depends on when the dose was given, and the "
+    "recording's clock and the pump's clock are not the same clock. Under the stated "
+    "uncertainty this table would change, so no concentration-response verdict is reported."
+)
+
+
+def withhold_for_timing(result, acquisition):
+    """A table whose concentrations depend on the clock cannot carry a verdict.
+
+    The gates still run and are still listed: what they measured is real. What is not
+    real is the claim that they answer the question, when a clock offset the harness was
+    told about would have moved the concentrations they were measured against.
+    """
+    timing = (acquisition or {}).get("timing") or {}
+    if not timing.get("sensitive"):
+        return False
+    result["verdict_withheld"] = {
+        "reason": "clock_sensitive",
+        "clock_uncertainty_seconds": timing.get("clock_uncertainty_seconds"),
+        "shifts": timing.get("shifts"),
+        "tolerance": timing.get("tolerance"),
+        "statement": TIMING_WITHHELD,
+    }
+    return True
+
+
 def annotate(result, customer_threshold=False, inputs=None, harness_version=None,
              acquisition=None):
     """Stamp a fresh run: schema version, harness version, per-gate reason and origin."""

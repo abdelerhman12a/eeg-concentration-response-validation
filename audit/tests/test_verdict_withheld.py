@@ -1,0 +1,98 @@
+"""Round 28: a table whose concentrations depend on the clock must not carry a verdict.
+
+All three reviewers said the same thing in different words: clock uncertainty is a
+validity question, not a footnote. A run whose every gate passes is still not an answer
+if a clock offset the harness was told about would have moved the concentrations the
+gates were measured against.
+"""
+import csv
+import math
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def cli(*args):
+    return subprocess.run([sys.executable, "-m", "cnseeg_audit.cli"] + [str(a) for a in args],
+                          capture_output=True, text=True, cwd=str(ROOT))
+
+
+def recording(path, seconds=120.0, fs=25.0):
+    def pad(text, width):
+        return text.encode("latin-1")[:width].ljust(width, b" ")
+
+    count = int(seconds * fs)
+    values = [int(1000 * math.sin(2 * math.pi * 10.0 * index / fs)) for index in range(count)]
+    header = (pad("0", 8) + pad("X X X X", 80) + pad("start", 80) + pad("01.01.26", 8)
+              + pad("00.00.00", 8) + pad("512", 8) + pad("", 44) + pad("1", 8)
+              + pad(str(count / fs), 8) + pad("1", 4))
+    block = (pad("EEG Fpz-Cz", 16) + pad("AgAg", 80) + pad("uV", 8)
+             + pad("-100", 8) + pad("100", 8) + pad("-32768", 8) + pad("32767", 8)
+             + pad("HP:0.1Hz LP:45Hz", 80) + pad(str(count), 8) + pad("", 32))
+    path.write_bytes(header + block + struct.pack("<%dh" % count, *values))
+    return path
+
+
+def build(tmp_path, uncertainty=None):
+    """An epoch table, its context, and a prediction export for it."""
+    out = tmp_path / "e.csv"
+    dosing_path = tmp_path / "d.csv"
+    dosing_path.write_text("time_s,concentration\n" + "\n".join(
+        "%g,%g" % (second, 0.2 + 1.6 * second / 120.0) for second in range(0, 125, 5)) + "\n")
+    args = ["epochs", "--file", recording(tmp_path / "r.edf"), "--channel", "EEG Fpz-Cz",
+            "--dosing", dosing_path, "--out", out]
+    if uncertainty:
+        args += ["--clock-uncertainty", str(uncertainty)]
+    assert cli(*args).returncode == 0
+    predictions = tmp_path / "p.csv"
+    with open(out) as handle, open(predictions, "w") as target:
+        target.write("case_id,t,prediction\n")
+        for row in csv.DictReader(handle):
+            target.write("r,%s,%s\n" % (row["t"], 1.0 + float(row["ce"])))
+    return out, Path(str(out) + ".context.json"), predictions
+
+
+def test_a_clock_sensitive_table_withholds_the_verdict(tmp_path):
+    table, context, predictions = build(tmp_path, uncertainty=30)
+    proc = cli("run", "--data", table, "--predictions", predictions, "--context", context,
+               "--out", tmp_path / "out")
+    assert proc.returncode == 3, proc.stderr
+    report = (tmp_path / "out" / "report.md").read_text()
+    assert "Verdict withheld" in report
+    assert "CLOCK SENSITIVE" in report
+    assert "verdict withheld: clock_sensitive" in proc.stdout
+
+
+def test_a_table_with_no_declared_uncertainty_is_not_withheld(tmp_path):
+    table, context, predictions = build(tmp_path, uncertainty=None)
+    proc = cli("run", "--data", table, "--predictions", predictions, "--context", context,
+               "--out", tmp_path / "out")
+    assert proc.returncode in (0, 1), proc.stderr
+    assert "Verdict withheld" not in (tmp_path / "out" / "report.md").read_text()
+
+
+def test_a_run_where_every_gate_passes_is_still_withheld(tmp_path):
+    """The point of the whole step: a clean sweep of gates is not a verdict here."""
+    from cnseeg_audit import report, runschema
+
+    result = {
+        "model": {"name": "test model"},
+        "counts": {"submitted": 1, "rejected": 0},
+        "cases": 1,
+        "summary": {"passed": 2, "failed": 0, "gates": 2},
+        "gates": {
+            "a": {"question": "q1", "status": "pass", "metrics": {}},
+            "b": {"question": "q2", "status": "pass", "metrics": {}},
+        },
+    }
+    acquisition = {"timing": {"sensitive": True, "clock_uncertainty_seconds": 30,
+                              "shifts": {"+30": {"epochs_moved": 5, "uncovered_epochs": 0},
+                                         "-30": {"epochs_moved": 5, "uncovered_epochs": 0}}}}
+    assert runschema.withhold_for_timing(result, acquisition) is True
+    assert result["verdict_withheld"]["reason"] == "clock_sensitive"
+    text = report.markdown(result, None)
+    assert "Verdict withheld" in text
+    assert "they are not a verdict" in text
