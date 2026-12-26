@@ -7,7 +7,7 @@ import sys
 import uuid
 from pathlib import Path
 
-from . import __version__, bundle, gates, manifest, models, publish, report, runschema, synthetic, vv40, verify
+from . import __version__, bundle, edf, gates, manifest, models, publish, report, runschema, synthetic, vv40, verify
 
 
 def build_parser():
@@ -63,6 +63,11 @@ def build_parser():
     bundle_cmd.add_argument("--include-inputs", action="store_true",
                             help="put the input files in the archive so a reviewer can re-execute")
     bundle_cmd.add_argument("--json", action="store_true", help="print the result as JSON")
+
+    edf_cmd = sub.add_parser("edf", help="report what an EDF/EDF+ file contains, and what the harness cannot do with it")
+    edf_cmd.add_argument("--file", required=True, help="an EDF or EDF+ file")
+    edf_cmd.add_argument("--channel", default=None, help="report one channel's samples as well")
+    edf_cmd.add_argument("--json", action="store_true", help="print the description as JSON")
 
     example = sub.add_parser("example", help="write a worked customer dataset: an epoch table and two prediction exports")
     example.add_argument("--out", default="examples/customer", help="directory to write into")
@@ -227,6 +232,29 @@ def _run(args):
     return 0 if clean else 1
 
 
+def _edf(args):
+    try:
+        described = edf.describe(args.file, args.channel)
+    except edf.EdfError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(described, indent=2, sort_keys=True, default=str))
+        return 0
+    print("cnseeg-audit edf: %s" % described["path"])
+    print("  %d records of %ss, %.1fs total, start %s" % (
+        described["records"], described["record_duration_seconds"],
+        described["duration_seconds"], described["start"] or "unstated"))
+    print("  channels: %s" % ", ".join(described["channels"]))
+    if described.get("channel"):
+        row = described["channel"]
+        print("  %s: %d samples at %.2f Hz in %s, range %s to %s, mean %s" % (
+            row["label"], row["samples"], row["sampling_rate_hz"], row["unit"] or "no unit",
+            row["minimum"], row["maximum"], row["mean"]))
+    print("  %s" % described["concentration_note"])
+    return 0
+
+
 def _bundle(args):
     try:
         result = bundle.build_bundle(args.run_dir, args.out, include_inputs=args.include_inputs)
@@ -292,6 +320,8 @@ def main(argv=None):
         else:
             print("cnseeg-audit %s" % __version__)
         return 0
+    if args.command == "edf":
+        return _edf(args)
     if args.command == "bundle":
         return _bundle(args)
     if args.command == "verify":

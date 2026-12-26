@@ -94,6 +94,36 @@ Agreement proves determinism in this environment, not portability and not
 correctness. Identical bugs agree with themselves. The printed environment line
 says which harness and Python did the re-execution.
 
+## Looking at a real recording before converting it
+
+    cnseeg-audit edf --file recording.edf [--channel "EEG Fpz-Cz"]
+
+Reads the EDF/EDF+ header the file declares and reports what is in it: records,
+record duration, total duration, start time, every channel and its sampling rate,
+and, for one channel, the sample count and range with the header's own physical
+scaling. It writes no epoch table and runs no gate.
+
+What it refuses, and why each refusal is the point:
+
+- A file whose declared sizes do not match its bytes. A truncated recording that
+  produced a shorter epoch table would be a plausible wrong answer.
+- A header whose `header_bytes` is not exactly 256 + 256 per signal, because a
+  reader that trusted it would take samples from the wrong offset.
+- A recording whose record count is -1: EDF uses that for a file whose length was
+  never fixed, so the number of epochs cannot be taken from the header.
+- An EDF+D recording: its records are not guaranteed contiguous and the gaps live
+  in annotations this reader does not yet apply, so its epochs would be mis-timed.
+- A channel whose digital minimum equals its maximum, which cannot be scaled.
+
+It also never invents concentration. An EEG file carries voltages; the
+concentration-response gates need a concentration at every epoch. Without a dosing
+record the command says the gates cannot run on this file, and the JSON sets
+`gates_runnable: false` and `concentration: null`.
+
+Units are reported, not assumed: a channel in mV says that one mV is 1000
+microvolts, because band power read as microvolts when it is millivolts is a 60 dB
+error no gate would catch.
+
 ## Handing a run to a reviewer
 
     cnseeg-audit bundle --run-dir runs/audit [--include-inputs] [--out evidence.zip]
