@@ -41,6 +41,8 @@ def build_parser():
                      help="maintenance threshold in concentration units per epoch, from the customer's own epoch length")
     run.add_argument("--provenance", choices=("synthetic", "customer"), default="synthetic",
                      help="what the data is: 'customer' must be declared, it is never inferred from the run path")
+    run.add_argument("--context", default=None,
+                     help="the acquisition context written by 'epochs' (a .context.json file)")
     run.add_argument("--out", default="runs/audit", help="output directory")
     run.add_argument("--json", action="store_true", help="print the result set as JSON")
 
@@ -223,7 +225,10 @@ def _run(args):
               "cases_accepted": len(accepted), "cases_rejected": len(rejected)}
     inputs = [args.data] + ([args.predictions] if args.predictions else [])
     # Record what the run read, so a later render can tell whether the data moved.
-    runschema.annotate(result, inputs=[{"path": str(Path(p).resolve()),
+    acquisition = None
+    if getattr(args, "context", None):
+        acquisition = json.loads(Path(args.context).read_text())
+    runschema.annotate(result, acquisition=acquisition, inputs=[{"path": str(Path(p).resolve()),
                                         "sha256": runschema.sha256_file(p)}
                                        for p in inputs])
     extra = {"rejected_cases": rejected}
@@ -263,6 +268,11 @@ def _epochs(args):
         print(str(exc), file=sys.stderr)
         return 2
     path = dosing.write_table(rows, args.out)
+    context_path = Path(str(args.out) + ".context.json")
+    context_path.write_text(json.dumps(
+        dosing.acquisition_context(data, band=args.band, relative=args.relative,
+                                   epoch_seconds=args.epoch_seconds),
+        indent=2, sort_keys=True) + "\n")
     dropped = 0.0
     if args.allow_tail:
         per_epoch = int(round(data["sampling_rate_hz"] * args.epoch_seconds))
@@ -276,6 +286,7 @@ def _epochs(args):
         "ce_range": [min(row["ce"] for row in rows), max(row["ce"] for row in rows)],
         "concentration_note": dosing.INTERPOLATED_NOTE,
         "dropped_tail_seconds": round(dropped, 6),
+        "context": str(context_path),
         "measure": ("%s%s band power" % ("relative " if args.relative else "", args.band)
                     if args.band else "broadband RMS amplitude"),
     }
@@ -289,6 +300,7 @@ def _epochs(args):
         if summary["dropped_tail_seconds"]:
             print("  dropped %.3fs that did not fill a whole epoch, because --allow-tail was given"
                   % summary["dropped_tail_seconds"])
+        print("  acquisition context written to %s" % context_path)
         print("  observed is %s" % summary["measure"])
         print("  %s" % dosing.INTERPOLATED_NOTE)
     return 0

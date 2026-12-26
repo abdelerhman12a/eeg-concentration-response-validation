@@ -87,3 +87,25 @@ def _dosing(tmp_path, rows):
     path = tmp_path / "d.csv"
     path.write_text("time_s,concentration\n" + "\n".join("%s,%s" % row for row in rows) + "\n")
     return path
+
+
+@pytest.mark.parametrize("fs", [128.0, 256.0, 512.0])
+def test_a_twenty_microvolt_sine_gives_two_hundred_microvolts_squared_at_every_rate(fs):
+    """Both reviewers' acceptance test, at three sampling rates.
+
+    A 20 uV-peak sine carries 200 uV^2 of power. If the window normalisation, the
+    one-sided doubling or the sample-based segmentation were wrong, this would not
+    land at 200 at every rate.
+    """
+    x = 20.0 * sine(10.0, fs, 60.0)
+    result = spectral.spectrum(x, fs)
+    assert result["absolute"]["alpha"] == pytest.approx(200.0, rel=0.01)
+    for name in ("delta", "theta", "beta", "gamma"):
+        assert (result["absolute"][name] or 0.0) < 0.2, name
+    assert result["relative"]["alpha"] > 0.99
+
+
+def test_gamma_is_refused_on_a_channel_sampled_at_64_hz():
+    with pytest.raises(spectral.SpectralError) as exc:
+        spectral.band_series(sine(10.0, 64.0, 10.0), 64.0, 4.0, "gamma")
+    assert "Nyquist" in str(exc.value)

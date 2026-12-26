@@ -164,6 +164,19 @@ reported: gamma on a channel sampled at 40 Hz is aliased noise folded back by th
 sampler, not a low gamma rhythm, and a harness that printed it would be printing a
 number nobody could measure.
 
+### The acquisition context
+
+`epochs` writes a sidecar next to the table, `<table>.context.json`: channel, unit
+and its value in microvolts, sampling rate, the EDF prefilter and transducer
+strings, the band and the spectral settings. Pass it to `run --context` and it
+travels with the run into the report.
+
+Two runs may be presented side by side only when that context matches.
+`runschema.comparable` returns false, with the reasons, when the channel, unit,
+rate, prefilter, band, epoch length or spectral settings differ, and when either
+run records no context at all. A band power from a 1 Hz high-pass filter is not the
+same quantity as one from a 0.1 Hz filter, however similar the numbers look.
+
 ## Handing a run to a reviewer
 
     cnseeg-audit bundle --run-dir runs/audit [--include-inputs] [--out evidence.zip]

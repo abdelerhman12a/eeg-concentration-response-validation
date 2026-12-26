@@ -29,6 +29,7 @@ from pathlib import Path
 import numpy as np
 
 from . import spectral
+from .edf import unit_scale
 from .metrics import artifact_mask
 
 TIME_NAMES = ("t", "time", "time_s", "t_seconds", "seconds", "elapsed_s")
@@ -158,6 +159,27 @@ def build_epochs(samples, sampling_rate_hz, dosing_points, epoch_seconds, case_i
             "artifact": 0 if keep[index] else 1,
         })
     return rows
+
+
+def acquisition_context(data, band=None, relative=False, epoch_seconds=None):
+    """What a later reader needs before comparing this table with another."""
+    header = data["header"]
+    signal = next((row for row in header["signals"] if row["label"] == data["channel"]), {})
+    return {
+        "channel": data["channel"],
+        "unit": data["physical_dimension"],
+        "microvolts_per_unit": unit_scale(data["physical_dimension"]),
+        "sampling_rate_hz": data["sampling_rate_hz"],
+        "prefilter": signal.get("prefilter") or "not stated",
+        "transducer": signal.get("transducer") or "not stated",
+        "record_duration_seconds": header["record_duration_seconds"],
+        "band": band,
+        "relative": bool(relative),
+        "epoch_seconds": epoch_seconds,
+        "spectral_settings": ({"window": "hann", "segment_seconds": spectral.SEGMENT_SECONDS,
+                               "overlap": spectral.OVERLAP} if band else None),
+        "concentration": "interpolated from a dosing record at each epoch midpoint",
+    }
 
 
 def write_table(rows, path):

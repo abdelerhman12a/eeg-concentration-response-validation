@@ -66,7 +66,8 @@ def origin_for(gate_id, customer_threshold=False):
     return "default"
 
 
-def annotate(result, customer_threshold=False, inputs=None, harness_version=None):
+def annotate(result, customer_threshold=False, inputs=None, harness_version=None,
+             acquisition=None):
     """Stamp a fresh run: schema version, harness version, per-gate reason and origin."""
     config = result.get("config") or {}
     for gate_id, gate in (result.get("gates") or {}).items():
@@ -84,7 +85,28 @@ def annotate(result, customer_threshold=False, inputs=None, harness_version=None
         result["harness_version"] = harness_version
     if inputs is not None:
         result["inputs"] = list(inputs)
+    if acquisition is not None:
+        result["acquisition"] = dict(acquisition)
     return result
+
+
+def comparable(one, other):
+    """Whether two runs may be presented side by side, and why not when they may not."""
+    first = (one or {}).get("acquisition")
+    second = (other or {}).get("acquisition")
+    if not first or not second:
+        return False, ["at least one run records no acquisition context, so nothing says the two "
+                       "were measured the same way"]
+    reasons = []
+    for key in ("channel", "unit", "sampling_rate_hz", "prefilter", "band", "relative",
+                "epoch_seconds"):
+        a, b = first.get(key), second.get(key)
+        if a != b:
+            reasons.append("%s differs: %r against %r" % (key, a, b))
+    if first.get("spectral_settings") != second.get("spectral_settings"):
+        reasons.append("spectral settings differ: %r against %r"
+                       % (first.get("spectral_settings"), second.get("spectral_settings")))
+    return (not reasons), reasons
 
 
 def sha256_file(path):

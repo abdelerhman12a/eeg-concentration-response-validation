@@ -182,6 +182,25 @@ def _input_lines(verification):
     return lines
 
 
+def _acquisition_lines(result):
+    acquisition = result.get("acquisition")
+    lines = ["## Acquisition", ""]
+    if not acquisition:
+        lines.append("No acquisition context was recorded with this run, so nothing here says how "
+                     "the recording was made. This run cannot be compared with another on the "
+                     "strength of this document.")
+        lines.append("")
+        return lines
+    for key in ("channel", "unit", "microvolts_per_unit", "sampling_rate_hz", "prefilter",
+                "transducer", "band", "relative", "epoch_seconds"):
+        lines.append("- %s: %s" % (key.replace("_", " "), acquisition.get(key)))
+    settings = acquisition.get("spectral_settings")
+    if settings:
+        lines.append("- spectral settings: %s" % json.dumps(settings, sort_keys=True))
+    lines.append("")
+    return lines
+
+
 def markdown(result, verification=None):
     model = result.get("model") or {}
     lines = ["# Audit run: %s" % model.get("name", "model"), ""]
@@ -213,6 +232,7 @@ def markdown(result, verification=None):
         threshold_line = _threshold_line(gate)
         if threshold_line:
             lines.extend([threshold_line, ""])
+    lines.extend(_acquisition_lines(result))
     lines.extend(_input_lines(verification))
     lines.extend(["---", "",
                   "Verdicts above are the ones the gates recorded in this run's JSON. "
@@ -262,6 +282,19 @@ def html_document(result, verification=None):
         threshold_line = _threshold_line(gate)
         if threshold_line:
             parts.append("<p>%s</p>" % html.escape(threshold_line))
+    parts.append("<h2>Acquisition</h2>")
+    acquisition = result.get("acquisition")
+    if not acquisition:
+        parts.append("<p>No acquisition context was recorded with this run, so nothing here says "
+                     "how the recording was made. This run cannot be compared with another on the "
+                     "strength of this document.</p>")
+    else:
+        parts.append("<ul>")
+        for key in ("channel", "unit", "microvolts_per_unit", "sampling_rate_hz", "prefilter",
+                    "transducer", "band", "relative", "epoch_seconds"):
+            parts.append("<li>%s: %s</li>" % (html.escape(key.replace("_", " ")),
+                                              html.escape(str(acquisition.get(key)))))
+        parts.append("</ul>")
     verification = verification or {"status": "unrecorded", "rows": [], "note": "inputs not verified"}
     parts.append("<h2>Inputs</h2>")
     if verification["status"] == "verified":
