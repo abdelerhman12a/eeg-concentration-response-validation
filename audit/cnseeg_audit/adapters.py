@@ -112,6 +112,113 @@ class CsvPredictionModel:
         return out
 
 
+TIME_COLUMNS = ("t", "time", "time_s", "seconds", "t_seconds")
+
+
+class TimeKeyedPredictionModel:
+    """Predictions matched to epochs by timestamp, never by row order.
+
+    An export sorted differently, offset by one epoch, or missing one is the
+    ordinary case in the wild. Pairing it by row order returns a plausible wrong
+    number, so this model refuses instead of pairing.
+    """
+
+    kind = "csv-predictions-time"
+
+    def __init__(self, path, name="customer-csv-time", tolerance=None):
+        self.name = name
+        self.path = Path(path)
+        rows = list(csv.DictReader(self.path.open(newline="", encoding="utf-8-sig")))
+        if not rows:
+            raise ValueError("%s has no rows" % self.path)
+        header = {key.strip().lower(): key for key in rows[0]}
+        time_key = next((header[column] for column in TIME_COLUMNS if column in header), None)
+        if "case_id" not in header or "prediction" not in header or time_key is None:
+            raise ValueError(
+                "%s needs columns case_id, prediction and a time column (%s); it has %s"
+                % (self.path, ", ".join(TIME_COLUMNS[:3]), ", ".join(rows[0])))
+        self._points = {}
+        for line, row in enumerate(rows, start=2):
+            try:
+                when = float(row[time_key])
+                value = float(row["prediction"])
+            except (TypeError, ValueError):
+                raise ValueError("%s line %d: a value is not a number" % (self.path, line))
+            if not (np.isfinite(when) and np.isfinite(value)):
+                raise ValueError("%s line %d: a value is inf or nan" % (self.path, line))
+            self._points.setdefault(row["case_id"], []).append((when, value))
+        self._times = sorted({when for points in self._points.values() for when, _ in points})
+        self.tolerance = tolerance if tolerance is not None else self._default_tolerance()
+        self._bound = {}
+
+    def _default_tolerance(self):
+        """Half the export's own median spacing: near enough for rounding, not for a shift."""
+        if len(self._times) < 2:
+            return 0.0
+        spacings = np.diff(np.asarray(self._times, dtype=float))
+        spacings = spacings[spacings > 0]
+        if spacings.size == 0:
+            return 0.0
+        return float(np.median(spacings)) / 2.0
+
+    def describe(self):
+        return {"name": self.name, "kind": self.kind, "cases": len(self._points),
+                "time_tolerance_seconds": self.tolerance,
+                "matched_by": "timestamp, not row order"}
+
+    def reset(self):
+        self._bound = {}
+
+    def bind(self, case_id, times):
+        """Match this case's epochs to the export once, and refuse anything ambiguous."""
+        times = np.asarray(times, dtype=float)
+        points = self._points.get(case_id)
+        if not points:
+            raise ValueError("no predictions for case %r in %s" % (case_id, self.path))
+        export_times = np.array([when for when, _ in points], dtype=float)
+        values = np.array([value for _, value in points], dtype=float)
+        order = np.argsort(export_times)
+        export_times, values = export_times[order], values[order]
+        if (times.min() < export_times.min() - self.tolerance
+                or times.max() > export_times.max() + self.tolerance):
+            raise ValueError(
+                "case %r: the epoch table runs from %.3fs to %.3fs but the prediction export runs "
+                "from %.3fs to %.3fs. Matching these would pair epochs with the wrong prediction."
+                % (case_id, times.min(), times.max(), export_times.min(), export_times.max()))
+        matched = np.empty(times.size, dtype=float)
+        for position, when in enumerate(times):
+            gaps = np.abs(export_times - when)
+            nearest = int(np.argmin(gaps))
+            if gaps[nearest] > self.tolerance:
+                raise ValueError(
+                    "case %r: no prediction within %gs of the epoch at t=%.3fs (nearest is %.3fs "
+                    "away). Filling it from a neighbour would invent a prediction."
+                    % (case_id, self.tolerance, when, float(gaps[nearest])))
+            if np.sum(gaps <= self.tolerance) > 1:
+                raise ValueError(
+                    "case %r: %d predictions fall within %gs of the epoch at t=%.3fs, so there is "
+                    "no single prediction for it."
+                    % (case_id, int(np.sum(gaps <= self.tolerance)), self.tolerance, when))
+            matched[position] = values[nearest]
+        self._bound[case_id] = matched
+        return matched
+
+    def covers(self, case_id, n_epochs):
+        bound = self._bound.get(case_id)
+        return bound is not None and bound.size >= n_epochs
+
+    def predict(self, ce, case_id=None, index=None):
+        if case_id is None:
+            raise ValueError("a prediction table needs a case id to index by")
+        if case_id not in self._bound:
+            raise ValueError("case %r has not been matched to its predictions by time" % (case_id,))
+        arr = self._bound[case_id]
+        if index is None:
+            return arr[:len(ce)]
+        index = np.asarray(index, dtype=int)
+        return arr[index]
+
+
 def load_predictions(path):
     """Read predictions into {case_id: array}."""
     by_case = {}

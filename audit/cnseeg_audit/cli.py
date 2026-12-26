@@ -41,6 +41,9 @@ def build_parser():
                      help="maintenance threshold in concentration units per epoch, from the customer's own epoch length")
     run.add_argument("--provenance", choices=("synthetic", "customer"), default="synthetic",
                      help="what the data is: 'customer' must be declared, it is never inferred from the run path")
+    run.add_argument("--time-tolerance", type=float, default=None,
+                     help="seconds of slack when matching a time-keyed prediction export "
+                          "(default: half the export's own median spacing)")
     run.add_argument("--context", default=None,
                      help="the acquisition context written by 'epochs' (a .context.json file)")
     run.add_argument("--out", default="runs/audit", help="output directory")
@@ -192,13 +195,34 @@ def _run(args):
     cases = adapters.load_cases(args.data)
     submitted = len(cases)
     if args.predictions:
-        model = adapters.CsvPredictionModel(args.predictions)
+        # A time column means the export is keyed by time, so it is matched by time.
+        # Pairing it by row order is how an offset or re-sorted export becomes a
+        # plausible wrong number.
+        header = next(iter(__import__("csv").DictReader(open(args.predictions, newline="",
+                                                              encoding="utf-8-sig"))), {}) or {}
+        keys = {key.strip().lower() for key in header}
+        if keys & set(adapters.TIME_COLUMNS):
+            try:
+                model = adapters.TimeKeyedPredictionModel(
+                    args.predictions, tolerance=args.time_tolerance)
+            except ValueError as exc:
+                print(str(exc), file=sys.stderr)
+                return 2
+            print("note: %s is keyed by time, so predictions are matched to epochs by timestamp "
+                  "within %gs, not by row order" % (args.predictions, model.tolerance))
+        else:
+            model = adapters.CsvPredictionModel(args.predictions)
     else:
         model = models.EmaxModel(ec50=args.ec50, hill=args.hill, amp=args.amplitude)
 
     accepted, rejected = [], []
     for case in cases:
         problems = schema.validate_case(case)
+        if not problems and isinstance(model, adapters.TimeKeyedPredictionModel):
+            try:
+                model.bind(case["case_id"], case["t"])
+            except ValueError as exc:
+                problems = [str(exc)]
         if not problems and isinstance(model, adapters.CsvPredictionModel):
             if not model.covers(case["case_id"], len(case["t"])):
                 problems = ["%s: no prediction for every epoch of this case" % case["case_id"]]

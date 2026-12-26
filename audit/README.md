@@ -177,6 +177,23 @@ rate, prefilter, band, epoch length or spectral settings differ, and when either
 run records no context at all. A band power from a 1 Hz high-pass filter is not the
 same quantity as one from a 0.1 Hz filter, however similar the numbers look.
 
+### A prediction export keyed by time
+
+If the predictions CSV has a time column (`t`, `time`, `time_s`, `seconds`), the
+harness matches each epoch to a prediction by timestamp, not by row order. A
+re-sorted, offset or short export paired by row order returns a plausible wrong
+number, and that is the ordinary case in the wild.
+
+- The tolerance is half the export's own median spacing unless `--time-tolerance`
+  sets it, and the command prints which tolerance it used.
+- Refused: an epoch with no prediction inside the tolerance (named by its time), two
+  predictions inside the tolerance of one epoch, and an export whose time range does
+  not cover the table's. Filling any of those from a neighbour would invent a
+  prediction.
+
+Without a time column the export is paired by row order as before, which is correct
+for an export the harness itself produced.
+
 ## Handing a run to a reviewer
 
     cnseeg-audit bundle --run-dir runs/audit [--include-inputs] [--out evidence.zip]
