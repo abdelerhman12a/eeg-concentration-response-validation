@@ -43,7 +43,8 @@ def main():
         synthetic.generate_benchmark(seed=999, n_cases=60, epochs=400)[synthetic.ARMS[0]],
         model, cfg)))
     print("margin on a 60-case cohort: %.5f" % truth)
-    print("cases  covered  recorded")
+    print("scope of the measurement: %s" % gates.COVERAGE_SCOPE)
+    print("cases  covered  95% interval    flag")
     for n in sorted(gates.INTERVAL_COVERAGE):
         hit = 0
         trials = 30
@@ -53,8 +54,10 @@ def main():
             low, high = gates._bootstrap_bounds(margins(cases, model, cfg))
             if np.isfinite(low) and low <= truth <= high:
                 hit += 1
-        print("%5d  %6.0f%%  %7.0f%%" % (n, 100 * hit / trials,
-                                         100 * gates.INTERVAL_COVERAGE[n]))
+        row = gates.coverage_row(n)
+        print("%5d  %6.0f%%  %4.0f-%3.0f%%      %s"
+              % (n, 100 * hit / trials, 100 * row["low"], 100 * row["high"],
+                 "UNDER-COVERED" if row["under_covered"] else ""))
 
 
 if __name__ == "__main__":

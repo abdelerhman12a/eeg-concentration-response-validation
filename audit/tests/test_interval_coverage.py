@@ -42,7 +42,8 @@ def test_the_measured_coverage_is_what_the_gate_reports():
         if np.isfinite(low) and low <= truth <= high:
             covered += 1
     measured = covered / trials
-    assert abs(measured - gates.INTERVAL_COVERAGE[3]) <= 0.15, measured
+    recorded = gates.INTERVAL_COVERAGE[3] / gates.COVERAGE_TRIALS
+    assert abs(measured - recorded) <= 0.15, measured
 
 
 def test_the_gate_reports_coverage_at_the_case_count_it_has():
@@ -54,6 +55,23 @@ def test_the_gate_reports_coverage_at_the_case_count_it_has():
     assert "3 case(s)" in note
     assert "80%" in note
     assert "not the nominal 95%" in note
+
+
+def test_the_coverage_number_carries_its_own_interval():
+    low, high = gates.wilson_interval(24, 30)
+    assert 0.60 < low < 0.66 and 0.87 < high < 0.93
+    row = gates.coverage_row(3)
+    assert row["hits"] == 24 and row["trials"] == 30
+    assert row["under_covered"] is True
+
+
+def test_a_case_count_that_meets_the_nominal_level_is_not_stamped():
+    row = gates.coverage_row(5)
+    assert row["share"] > 0.95
+    assert row["under_covered"] is False
+    assert "UNDER-COVERED" not in gates.interval_note(5)
+    assert "UNDER-COVERED" in gates.interval_note(3)
+    assert gates.COVERAGE_SCOPE in gates.interval_note(3)
 
 
 def test_an_unmeasured_case_count_says_so():

@@ -97,10 +97,39 @@ def gate_amplitude_sign(rows, cfg):
     }
 
 
-# Measured, not assumed: the share of 30 synthetic cohorts at each case count whose
-# resampling interval contained the margin measured on a 60-case cohort. The interval is
-# nominal 95% and does not deliver 95% at small case counts, which the gate says out loud.
-INTERVAL_COVERAGE = {2: 0.53, 3: 0.80, 4: 0.97, 5: 0.97, 6: 0.90, 8: 0.83, 12: 0.87, 20: 0.90}
+# Measured, not assumed: how many of 30 synthetic cohorts at each case count produced a
+# resampling interval that contained the margin measured on a 60-case cohort. Counts, not
+# percentages, because a percentage on 30 cohorts carries its own uncertainty and the gate
+# prints that interval rather than a bare number.
+COVERAGE_TRIALS = 30
+INTERVAL_COVERAGE = {2: 16, 3: 24, 4: 29, 5: 29, 6: 27, 8: 25, 12: 26, 20: 27}
+NOMINAL_COVERAGE = 0.95
+COVERAGE_SCOPE = ("one synthetic generator with clean Emax arms; a stressed generator "
+                  "(skewed noise, mixed subjects) is not covered by this measurement")
+
+
+def wilson_interval(hits, trials, z=1.959963985):
+    """A 95% interval for a proportion measured on a finite number of cohorts."""
+    if trials <= 0:
+        return (float("nan"), float("nan"))
+    p = hits / trials
+    denom = 1 + z * z / trials
+    centre = (p + z * z / (2 * trials)) / denom
+    half = z * ((p * (1 - p) / trials + z * z / (4 * trials * trials)) ** 0.5) / denom
+    return (max(0.0, centre - half), min(1.0, centre + half))
+
+
+def coverage_row(units):
+    """What the interval covered at this many units, with the uncertainty of that number."""
+    if units not in INTERVAL_COVERAGE:
+        return None
+    hits = INTERVAL_COVERAGE[units]
+    low, high = wilson_interval(hits, COVERAGE_TRIALS)
+    return {"units": units, "hits": hits, "trials": COVERAGE_TRIALS,
+            "share": hits / COVERAGE_TRIALS, "low": low, "high": high,
+            # The data can only say the interval misses its nominal level when even the upper
+            # end of the coverage interval is below it.
+            "under_covered": bool(high < NOMINAL_COVERAGE)}
 
 
 def grouping_note(cases):
@@ -128,14 +157,20 @@ def grouping_note(cases):
 
 
 def interval_note(case_count, units=None):
-    """What the interval actually covers at this many independent units, or that it was not
-    measured."""
+    """What the interval actually covers at this many independent units, with the uncertainty
+    of that measurement and a flag when the data say it falls short of the nominal level."""
     count = case_count if units is None else units
-    if count in INTERVAL_COVERAGE:
-        return ("a resampling interval over %d case(s); measured coverage at this case count "
-                "is %.0f%%, not the nominal 95%%" % (count, 100 * INTERVAL_COVERAGE[count]))
-    return ("a resampling interval over %d case(s); coverage at this case count was not "
-            "measured" % count)
+    row = coverage_row(count)
+    if row is None:
+        return ("a resampling interval over %d case(s); coverage at this case count was not "
+                "measured" % count)
+    text = ("a resampling interval over %d case(s); measured coverage at this case count is "
+            "%.0f%% (95%% interval %.0f-%.0f%% from %d cohorts), not the nominal 95%%"
+            % (count, 100 * row["share"], 100 * row["low"], 100 * row["high"], row["trials"]))
+    if row["under_covered"]:
+        text += ("; UNDER-COVERED: even the top of that interval is below 95%%, and the "
+                 "measurement covers %s" % COVERAGE_SCOPE)
+    return text
 
 
 def _bootstrap_bounds(values, draws=2000, alpha=0.05, seed=0, units=None):
