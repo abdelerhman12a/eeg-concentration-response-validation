@@ -7,7 +7,7 @@ import sys
 import uuid
 from pathlib import Path
 
-from . import __version__, bundle, cohort, dosing, edf, gates, manifest, models, publish, report, runschema, spectral, synthetic, vv40, verify
+from . import __version__, bundle, cohort, doctor, dosing, edf, gates, manifest, models, publish, report, runschema, spectral, synthetic, vv40, verify
 
 
 def capabilities():
@@ -130,6 +130,17 @@ def build_parser():
                             help="with --band, measure the band's share of total power")
     epochs_cmd.add_argument("--out", required=True, help="where to write the epoch table")
     epochs_cmd.add_argument("--json", action="store_true", help="print a summary as JSON")
+
+    doctor_cmd = sub.add_parser("doctor", help="say what a run would refuse, without writing anything")
+    doctor_cmd.add_argument("--file", default=None, help="an EDF or EDF+ file")
+    doctor_cmd.add_argument("--channel", default=None, help="the channel to measure")
+    doctor_cmd.add_argument("--dosing", default=None, help="dosing CSV: time and concentration")
+    doctor_cmd.add_argument("--predictions", default=None, help="a prediction export")
+    doctor_cmd.add_argument("--cohort", default=None, help="a cohort manifest instead of one recording")
+    doctor_cmd.add_argument("--epoch-seconds", type=float, default=4.0)
+    doctor_cmd.add_argument("--band", default=None)
+    doctor_cmd.add_argument("--microvolts", action="store_true")
+    doctor_cmd.add_argument("--json", action="store_true")
 
     example = sub.add_parser("example", help="write a worked customer dataset: an epoch table and two prediction exports")
     example.add_argument("--out", default="examples/customer", help="directory to write into")
@@ -322,6 +333,25 @@ def _run(args):
         print("written to %s" % out)
     clean = result["summary"]["failed"] == 0 and not rejected and result["cases"] > 0
     return 0 if clean else 1
+
+
+def _doctor(args):
+    report = doctor.check(file=args.file, channel=args.channel, dosing_path=args.dosing,
+                          predictions=args.predictions, cohort_path=args.cohort,
+                          epoch_seconds=args.epoch_seconds, band=args.band,
+                          microvolts=args.microvolts)
+    if args.json:
+        print(json.dumps(report, indent=2, sort_keys=True))
+    else:
+        if report["ok"]:
+            print("cnseeg-audit doctor: this run would start")
+        else:
+            print("cnseeg-audit doctor: this run would fail")
+        for note in report["notes"]:
+            print("  ok: %s" % note)
+        for problem in report["problems"]:
+            print("  fail: %s" % problem)
+    return 0 if report["ok"] else 1
 
 
 def _epochs(args):
@@ -517,6 +547,8 @@ def main(argv=None):
         else:
             print("cnseeg-audit %s" % __version__)
         return 0
+    if args.command == "doctor":
+        return _doctor(args)
     if args.command == "epochs":
         return _epochs(args)
     if args.command == "edf":

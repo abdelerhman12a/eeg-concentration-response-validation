@@ -105,6 +105,17 @@ the work, and the tests check each claim against that code, so a manifest cannot
 into a promise the tool stopped keeping. Pin the version and fail a pipeline when it
 changes.
 
+## Before a run: what would fail
+
+    cnseeg-audit doctor --file recording.edf --channel "EEG Fpz-Cz" --dosing dosing.csv \
+        --predictions predictions.csv [--band alpha] [--microvolts]
+    cnseeg-audit doctor --cohort cohort.json
+
+Reports what the run would refuse, and writes nothing. It does not re-implement the rules:
+it calls the same functions the run calls, in the same order, so it cannot pass something
+the run then rejects. Exit 1 when the run would fail, with the same message the run would
+give.
+
 ## Looking at a real recording before converting it
 
     cnseeg-audit edf --file recording.edf [--channel "EEG Fpz-Cz"]
