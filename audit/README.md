@@ -124,6 +124,29 @@ Units are reported, not assumed: a channel in mV says that one mV is 1000
 microvolts, because band power read as microvolts when it is millivolts is a 60 dB
 error no gate would catch.
 
+## Building an epoch table from a recording and a dosing record
+
+    cnseeg-audit epochs --file recording.edf --channel "EEG Fpz-Cz" \
+        --dosing dosing.csv --epoch-seconds 4 --out epochs.csv
+
+`dosing.csv` needs a time column (`time_s`, `t`, `seconds`) and a concentration
+column (`ce`, `concentration`, `cp`). The table it writes is the one `run` reads:
+`case_id, t, ce, observed, artifact`.
+
+- `observed` is the epoch's root-mean-square amplitude in the channel's own units,
+  and `artifact` is the harness's own outlier rule across the case, so an epoch
+  flagged here is the epoch the gates would exclude.
+- `ce` is linearly interpolated from the dosing record at each epoch midpoint, and
+  the command prints that it is interpolated. It is a model of the drug level, not a
+  measurement of it, and the table says so.
+- No extrapolation. If the dosing record does not cover the recording's epochs, no
+  table is built and the message names the range that is missing.
+- No silent truncation. A recording that does not fill a whole epoch is refused
+  unless `--allow-tail` is passed, and then the dropped seconds are printed.
+- `--max-gap-seconds` refuses to interpolate across a gap in the dosing record
+  longer than that. By default a gap is interpolated across, which is why the
+  command says the column is interpolated.
+
 ## Handing a run to a reviewer
 
     cnseeg-audit bundle --run-dir runs/audit [--include-inputs] [--out evidence.zip]

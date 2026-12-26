@@ -7,7 +7,7 @@ import sys
 import uuid
 from pathlib import Path
 
-from . import __version__, bundle, edf, gates, manifest, models, publish, report, runschema, synthetic, vv40, verify
+from . import __version__, bundle, dosing, edf, gates, manifest, models, publish, report, runschema, synthetic, vv40, verify
 
 
 def build_parser():
@@ -68,6 +68,20 @@ def build_parser():
     edf_cmd.add_argument("--file", required=True, help="an EDF or EDF+ file")
     edf_cmd.add_argument("--channel", default=None, help="report one channel's samples as well")
     edf_cmd.add_argument("--json", action="store_true", help="print the description as JSON")
+
+    epochs_cmd = sub.add_parser("epochs", help="build an epoch table from a recording and a dosing record")
+    epochs_cmd.add_argument("--file", required=True, help="an EDF or EDF+ file")
+    epochs_cmd.add_argument("--channel", required=True, help="the channel to measure")
+    epochs_cmd.add_argument("--dosing", required=True, help="dosing CSV: time and concentration")
+    epochs_cmd.add_argument("--epoch-seconds", type=float, default=4.0, help="epoch length")
+    epochs_cmd.add_argument("--case-id", default=None, help="case id for the table (default: file stem)")
+    epochs_cmd.add_argument("--allow-tail", action="store_true",
+                            help="drop samples that do not fill a whole epoch, deliberately")
+    epochs_cmd.add_argument("--max-gap-seconds", type=float, default=None,
+                            help="refuse to interpolate across a dosing gap longer than this; "
+                                 "by default a gap is interpolated across and the table says so")
+    epochs_cmd.add_argument("--out", required=True, help="where to write the epoch table")
+    epochs_cmd.add_argument("--json", action="store_true", help="print a summary as JSON")
 
     example = sub.add_parser("example", help="write a worked customer dataset: an epoch table and two prediction exports")
     example.add_argument("--out", default="examples/customer", help="directory to write into")
@@ -232,6 +246,46 @@ def _run(args):
     return 0 if clean else 1
 
 
+def _epochs(args):
+    try:
+        data = edf.read_channel(args.file, args.channel)
+        points = dosing.read_dosing(args.dosing)
+        rows = dosing.build_epochs(
+            data["samples"], data["sampling_rate_hz"], points, args.epoch_seconds,
+            args.case_id or Path(args.file).stem, allow_tail=args.allow_tail,
+            max_gap_seconds=args.max_gap_seconds)
+    except (edf.EdfError, dosing.DosingError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    path = dosing.write_table(rows, args.out)
+    dropped = 0.0
+    if args.allow_tail:
+        per_epoch = int(round(data["sampling_rate_hz"] * args.epoch_seconds))
+        dropped = (len(data["samples"]) - len(rows) * per_epoch) / data["sampling_rate_hz"]
+    summary = {
+        "table": str(path),
+        "case_id": rows[0]["case_id"],
+        "epochs": len(rows),
+        "epoch_seconds": args.epoch_seconds,
+        "flagged_artifacts": sum(1 for row in rows if row["artifact"]),
+        "ce_range": [min(row["ce"] for row in rows), max(row["ce"] for row in rows)],
+        "concentration_note": dosing.INTERPOLATED_NOTE,
+        "dropped_tail_seconds": round(dropped, 6),
+    }
+    if args.json:
+        print(json.dumps(summary, indent=2, sort_keys=True))
+    else:
+        print("cnseeg-audit epochs: %d epochs of %gs written to %s" % (
+            len(rows), args.epoch_seconds, path))
+        print("  %d flagged as artifact; concentration %.4g to %.4g" % (
+            summary["flagged_artifacts"], summary["ce_range"][0], summary["ce_range"][1]))
+        if summary["dropped_tail_seconds"]:
+            print("  dropped %.3fs that did not fill a whole epoch, because --allow-tail was given"
+                  % summary["dropped_tail_seconds"])
+        print("  %s" % dosing.INTERPOLATED_NOTE)
+    return 0
+
+
 def _edf(args):
     try:
         described = edf.describe(args.file, args.channel)
@@ -320,6 +374,8 @@ def main(argv=None):
         else:
             print("cnseeg-audit %s" % __version__)
         return 0
+    if args.command == "epochs":
+        return _epochs(args)
     if args.command == "edf":
         return _edf(args)
     if args.command == "bundle":
