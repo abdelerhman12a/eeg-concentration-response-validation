@@ -13,7 +13,7 @@ from pathlib import Path
 from . import adapters, cohort, dosing, edf
 
 
-def output_problem(out, out_is_dir=False):
+def output_problem(out, out_is_dir=False, inputs=()):
     """Would the run be able to write its result where it was told to?
 
     Inputs being accepted is only half of a run starting. A read-only directory, a
@@ -23,6 +23,13 @@ def output_problem(out, out_is_dir=False):
     """
     target = Path(out)
     parent = target if out_is_dir else target.parent
+    if not out_is_dir and target.exists():
+        for source in inputs:
+            if source and Path(source).exists() and os.path.samefile(target, source):
+                # A path that looks like an output can be one of the customer's inputs
+                # through a symlink or a second spelling. Writing there destroys evidence.
+                return ("the output %s is the same file as the input %s: writing there would "
+                        "destroy the input" % (target, source))
     if out_is_dir:
         if target.exists() and not target.is_dir():
             return "the output %s exists and is not a directory" % target
@@ -53,7 +60,8 @@ def output_problem(out, out_is_dir=False):
 
 
 def check(file=None, channel=None, dosing_path=None, predictions=None, cohort_path=None,
-          epoch_seconds=4.0, band=None, microvolts=False, out=None, out_is_dir=False):
+          epoch_seconds=4.0, band=None, microvolts=False, out=None, out_is_dir=False,
+          inputs=()):
     problems = []
     notes = []
 
@@ -66,7 +74,7 @@ def check(file=None, channel=None, dosing_path=None, predictions=None, cohort_pa
         notes.append({"state": "not checked", "text": text})
 
     if out is not None:
-        problem = output_problem(out, out_is_dir=out_is_dir)
+        problem = output_problem(out, out_is_dir=out_is_dir, inputs=inputs)
         if problem:
             problems.append(problem)
         else:

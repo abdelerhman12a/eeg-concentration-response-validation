@@ -24,6 +24,7 @@ would exclude.
 from __future__ import annotations
 
 import csv
+import os
 from pathlib import Path
 
 import numpy as np
@@ -187,9 +188,27 @@ def acquisition_context(data, band=None, relative=False, epoch_seconds=None, sou
 
 
 def write_table(rows, path):
+    """Write the epoch table so a failure never leaves a half-written file behind.
+
+    A table written straight over its destination destroys the previous one the moment
+    the write starts: a full disk or a killed process leaves a truncated file where a
+    customer's last good result used to be. The bytes go to a temporary file beside the
+    destination first, and only a complete table is renamed into place.
+    """
     path = Path(path)
-    with path.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=["case_id", "t", "ce", "observed", "artifact"])
-        writer.writeheader()
-        writer.writerows(rows)
+    temporary = path.with_name(path.name + ".part")
+    try:
+        with temporary.open("w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=["case_id", "t", "ce", "observed", "artifact"])
+            writer.writeheader()
+            writer.writerows(rows)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        try:
+            temporary.unlink()
+        except OSError:
+            pass
+        raise
     return path

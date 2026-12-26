@@ -198,13 +198,13 @@ def _example(args):
     return 0
 
 
-def _refuse_unwritable(out, out_is_dir=False):
+def _refuse_unwritable(out, out_is_dir=False, inputs=()):
     """Return an exit code when the output path would not take the result, else None.
 
     The doctor and the run call this one function, so they cannot disagree about
     whether an output path would take a result.
     """
-    problem = doctor.output_problem(out, out_is_dir=out_is_dir)
+    problem = doctor.output_problem(out, out_is_dir=out_is_dir, inputs=inputs)
     if problem:
         print(problem, file=sys.stderr)
         return 2
@@ -366,7 +366,8 @@ def _doctor(args):
                           predictions=args.predictions, cohort_path=args.cohort,
                           epoch_seconds=args.epoch_seconds, band=args.band,
                           microvolts=args.microvolts, out=args.out,
-                          out_is_dir=args.out_is_dir)
+                          out_is_dir=args.out_is_dir,
+                          inputs=(args.file, args.dosing, args.predictions, args.cohort))
     if args.json:
         print(json.dumps(report, indent=2, sort_keys=True))
     else:
@@ -387,6 +388,10 @@ def _epochs(args):
     if not (args.file and args.channel and args.dosing):
         print("give --file, --channel and --dosing, or --cohort", file=sys.stderr)
         return 2
+    refused = _refuse_unwritable(args.out, inputs=(args.file, args.dosing,
+                                                   getattr(args, "predictions", None)))
+    if refused:
+        return refused
     try:
         data = edf.read_channel(args.file, args.channel, microvolts=args.microvolts)
         points = dosing.read_dosing(args.dosing)
@@ -397,9 +402,6 @@ def _epochs(args):
     except (edf.EdfError, dosing.DosingError, spectral.SpectralError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
-    refused = _refuse_unwritable(args.out)
-    if refused:
-        return refused
     path = dosing.write_table(rows, args.out)
     context_path = Path(str(args.out) + ".context.json")
     context_path.write_text(json.dumps(
@@ -446,6 +448,9 @@ def _epochs(args):
 
 
 def _epochs_cohort(args):
+    refused = _refuse_unwritable(args.out, inputs=(args.cohort,))
+    if refused:
+        return refused
     try:
         built = cohort.build_cohort(args.cohort, band=args.band, relative=args.relative,
                                     epoch_seconds=args.epoch_seconds, allow_tail=args.allow_tail,
@@ -453,9 +458,6 @@ def _epochs_cohort(args):
     except (cohort.CohortError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
-    refused = _refuse_unwritable(args.out)
-    if refused:
-        return refused
     path = dosing.write_table(built["rows"], args.out)
     first = next(iter(built["contexts"].values()))
     context = dict(first)
