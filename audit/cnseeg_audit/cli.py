@@ -231,7 +231,7 @@ def _demo(args):
     benchmark = synthetic.generate_benchmark(seed=args.seed, n_cases=args.cases, epochs=args.epochs)
     cases = benchmark[synthetic.ARMS[0]]
     model = models.EmaxModel(ec50=1.8, hill=2.5, amp=args.amplitude)
-    result = gates.run_all(cases, model, benchmark=benchmark, synthetic_only=True)
+    result = gates.run_all(cases, model, benchmark=benchmark, synthetic_only=True, with_stability=True)
     matrix = vv40.build_matrix(result)
 
     out = Path(args.out)
@@ -453,7 +453,8 @@ def _run(args):
     if args.threshold is not None:
         cfg["maintenance_threshold"] = args.threshold
     result = gates.run_all(accepted, model, cfg=cfg or None,
-                           synthetic_only=(args.provenance == "synthetic"))
+                           synthetic_only=(args.provenance == "synthetic"),
+                           with_stability=True)
     matrix = vv40.build_matrix(result)
 
     out = Path(args.out)

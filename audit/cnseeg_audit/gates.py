@@ -547,7 +547,61 @@ def disagreements(per_case_map):
     return split
 
 
-def run_all(cases, model, benchmark=None, cfg=None, synthetic_only=True, with_per_case=True):
+LOO_LIMIT = 12
+
+
+def leave_one_out(cases, model, cfg=None, benchmark=None, limit=LOO_LIMIT):
+    """Whether the verdict survives removing any single case.
+
+    One table is one verdict, and a verdict that rests on one case is a fact about that case.
+    This removes each case in turn, re-runs the same gates, and names every gate whose status
+    changed. No resampling and no population claim: it rules out dependence on a single case in
+    this table, which is not the same as stability, and the statement says so.
+    """
+    if len(cases) < 3:
+        return {"assessed": False,
+                "reason": "fewer than three cases: removing one leaves too little to judge"}
+    if len(cases) > limit:
+        return {"assessed": False,
+                "reason": ("%d cases is more than this check will re-run (%d); the verdict was "
+                           "not tested for dependence on a single case" % (len(cases), limit))}
+    base = run_all(cases, model, benchmark=benchmark, cfg=cfg, synthetic_only=True,
+                   with_per_case=False, with_stability=False)
+    flips, unscored = {}, []
+    for index, case in enumerate(cases):
+        rest = [c for j, c in enumerate(cases) if j != index]
+        try:
+            again = run_all(rest, model, benchmark=benchmark, cfg=cfg, synthetic_only=True,
+                            with_per_case=False, with_stability=False)
+        except Exception as exc:  # a removal that cannot be scored is not a flip
+            unscored.append({"case": case["case_id"], "why": "%s: %s" % (type(exc).__name__, exc)})
+            continue
+        for gate_id, gate in again["gates"].items():
+            before = base["gates"][gate_id]["status"]
+            if gate["status"] != before:
+                flips.setdefault(gate_id, []).append(
+                    {"case": case["case_id"], "without_it": gate["status"], "with_it": before})
+    if flips:
+        parts = []
+        for gate_id, found in flips.items():
+            after = "/".join(sorted({f["without_it"] for f in found}))
+            names = [f["case"] for f in found]
+            if len(names) == 1:
+                parts.append("%s turns %s if %s is removed" % (gate_id, after, names[0]))
+            else:
+                parts.append("%s turns %s if any one of %s is removed"
+                             % (gate_id, after, ", ".join(names)))
+        statement = ("this verdict depends on single cases: " + "; ".join(parts))
+    else:
+        statement = ("every gate that decided anything decided the same way with any single case "
+                     "removed; that rules out dependence on one case in this table, not stability "
+                     "in general")
+    return {"assessed": True, "cases": len(cases), "unscored": unscored,
+            "flips": flips, "statement": statement}
+
+
+def run_all(cases, model, benchmark=None, cfg=None, synthetic_only=True, with_per_case=True,
+            with_stability=False):
     """Run every gate that exists in this version and return the result set."""
     cfg = dict(DEFAULTS, **(cfg or {}))
     rows = _rows(cases, model, cfg)
@@ -573,6 +627,8 @@ def run_all(cases, model, benchmark=None, cfg=None, synthetic_only=True, with_pe
                     "indeterminate": sum(1 for r in results.values()
                                          if r["status"] == "indeterminate")},
     }
+    if with_stability:
+        result["stability"] = leave_one_out(cases, model, cfg=cfg, benchmark=benchmark)
     if with_per_case and len(cases) > 1:
         result["per_case"] = per_case(cases, model, cfg=cfg, benchmark=benchmark)
         result["disagreements"] = disagreements(result["per_case"])

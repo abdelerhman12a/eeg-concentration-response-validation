@@ -54,3 +54,36 @@ def test_a_model_that_follows_concentration_passes_the_same_cohort():
     result = gates.run_all(cases, models.EmaxModel(ec50=1.8, hill=2.5, amp=6.0),
                            benchmark=benchmark, synthetic_only=True)
     assert result["gates"]["attributable_share"]["status"] == "pass"
+
+
+def test_a_verdict_that_rests_on_one_case_says_so():
+    """Round 51: one table is one verdict, and a verdict carried by one case is a fact about it."""
+    benchmark, cases = cohort()
+    cases = [dict(c) for c in cases]
+    cases[2]["observed"] = cases[2]["observed"] * 0.1
+    result = gates.run_all(cases, models.EmaxModel(ec50=1.8, hill=2.5, amp=6.0),
+                           benchmark=benchmark, synthetic_only=True, with_stability=True)
+    stability = result["stability"]
+    assert stability["assessed"] is True
+    assert stability["flips"], stability
+    assert "depends on single cases" in stability["statement"]
+    assert "is removed" in stability["statement"]
+
+
+def test_a_table_that_does_not_depend_on_one_case_does_not_claim_stability():
+    benchmark, cases = cohort()
+    result = gates.run_all(cases, models.EmaxModel(ec50=1.8, hill=2.5, amp=6.0),
+                           benchmark=benchmark, synthetic_only=True, with_stability=True)
+    stability = result["stability"]
+    assert stability["assessed"] is True
+    assert stability["flips"] == {}
+    assert "not stability in general" in stability["statement"]
+
+
+def test_too_few_cases_is_not_assessed_rather_than_stable():
+    benchmark = synthetic.generate_benchmark(seed=11, n_cases=2, epochs=400)
+    result = gates.run_all(benchmark[synthetic.ARMS[0]],
+                           models.EmaxModel(ec50=1.8, hill=2.5, amp=6.0),
+                           benchmark=benchmark, synthetic_only=True, with_stability=True)
+    assert result["stability"]["assessed"] is False
+    assert "fewer than three cases" in result["stability"]["reason"]

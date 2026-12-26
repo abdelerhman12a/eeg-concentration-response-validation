@@ -106,6 +106,15 @@ def markdown(result, matrix, manifest=None):
             lines.append("")
             lines.append("Why: %s" % gate["reason"])
         lines.append("")
+    stability = result.get("stability")
+    if stability:
+        lines.append("## Stability")
+        lines.append("")
+        if stability.get("assessed"):
+            lines.append(stability["statement"] + ".")
+        else:
+            lines.append("Not assessed: %s." % stability.get("reason"))
+        lines.append("")
     if matrix:
         lines.append("## Credibility matrix")
         lines.append("")
@@ -197,6 +206,12 @@ def html_document(result, matrix, manifest=None, title=None):
             parts.append("<p><code>%s</code></p>" % html.escape(json.dumps(gate["threshold"], sort_keys=True)))
         if gate.get("reason"):
             parts.append("<p>Why: %s</p>" % html.escape(gate["reason"]))
+    stability = result.get("stability")
+    if stability:
+        parts.append("<h2>Stability</h2>")
+        parts.append("<p>%s</p>" % html.escape(
+            stability["statement"] + "." if stability.get("assessed")
+            else "Not assessed: %s." % stability.get("reason")))
     if matrix:
         parts.append("<h2>Credibility matrix</h2>")
         parts.append("<p>%s</p>" % html.escape(matrix["framework"]))
