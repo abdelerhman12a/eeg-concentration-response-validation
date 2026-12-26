@@ -147,6 +147,22 @@ column (`ce`, `concentration`, `cp`). The table it writes is the one `run` reads
   longer than that. By default a gap is interpolated across, which is why the
   command says the column is interpolated.
 
+### A cohort of recordings
+
+    cnseeg-audit epochs --cohort cohort.json --out epochs.csv
+
+`cohort.json` is a list of cases, each naming `case_id`, `recording`, `channel` and
+`dosing`, optionally `band`, `relative` and `epoch_seconds`. One table comes out, with
+one acquisition context per case.
+
+Refused, rather than quietly handled:
+
+- a duplicate case id, because two cases with one name cannot be told apart later;
+- a case whose band, relative flag or epoch length differs from the cohort's, because
+  a cohort whose cases were measured differently is not a cohort;
+- any case that fails, named with its reason. A cohort is not shortened to the cases
+  that worked, because a shorter cohort that looks complete is worse than an error.
+
 ### Measuring a band instead of broadband amplitude
 
     cnseeg-audit epochs ... --band alpha [--relative]

@@ -7,7 +7,7 @@ import sys
 import uuid
 from pathlib import Path
 
-from . import __version__, bundle, dosing, edf, gates, manifest, models, publish, report, runschema, spectral, synthetic, vv40, verify
+from . import __version__, bundle, cohort, dosing, edf, gates, manifest, models, publish, report, runschema, spectral, synthetic, vv40, verify
 
 
 def build_parser():
@@ -75,9 +75,12 @@ def build_parser():
     edf_cmd.add_argument("--json", action="store_true", help="print the description as JSON")
 
     epochs_cmd = sub.add_parser("epochs", help="build an epoch table from a recording and a dosing record")
-    epochs_cmd.add_argument("--file", required=True, help="an EDF or EDF+ file")
-    epochs_cmd.add_argument("--channel", required=True, help="the channel to measure")
-    epochs_cmd.add_argument("--dosing", required=True, help="dosing CSV: time and concentration")
+    epochs_cmd.add_argument("--file", default=None, help="an EDF or EDF+ file")
+    epochs_cmd.add_argument("--channel", default=None, help="the channel to measure")
+    epochs_cmd.add_argument("--dosing", default=None, help="dosing CSV: time and concentration")
+    epochs_cmd.add_argument("--cohort", default=None,
+                            help="a cohort manifest (JSON or CSV) naming each case, its recording, "
+                                 "channel and dosing file, instead of --file/--channel/--dosing")
     epochs_cmd.add_argument("--epoch-seconds", type=float, default=4.0, help="epoch length")
     epochs_cmd.add_argument("--case-id", default=None, help="case id for the table (default: file stem)")
     epochs_cmd.add_argument("--allow-tail", action="store_true",
@@ -287,6 +290,11 @@ def _run(args):
 
 
 def _epochs(args):
+    if args.cohort:
+        return _epochs_cohort(args)
+    if not (args.file and args.channel and args.dosing):
+        print("give --file, --channel and --dosing, or --cohort", file=sys.stderr)
+        return 2
     try:
         data = edf.read_channel(args.file, args.channel)
         points = dosing.read_dosing(args.dosing)
@@ -337,6 +345,46 @@ def _epochs(args):
             print("  dropped %.3fs that did not fill a whole epoch, because --allow-tail was given"
                   % summary["dropped_tail_seconds"])
         print("  acquisition context written to %s" % context_path)
+        print("  observed is %s" % summary["measure"])
+        print("  %s" % dosing.INTERPOLATED_NOTE)
+    return 0
+
+
+def _epochs_cohort(args):
+    try:
+        built = cohort.build_cohort(args.cohort, band=args.band, relative=args.relative,
+                                    epoch_seconds=args.epoch_seconds, allow_tail=args.allow_tail,
+                                    max_gap_seconds=args.max_gap_seconds)
+    except (cohort.CohortError, OSError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    path = dosing.write_table(built["rows"], args.out)
+    first = next(iter(built["contexts"].values()))
+    context = dict(first)
+    context["cohort"] = built["manifest"]
+    context["cases"] = built["contexts"]
+    context["sources"] = [source for case in built["contexts"].values()
+                          for source in case.get("sources", [])]
+    context["channel"] = "per case"
+    context_path = Path(str(args.out) + ".context.json")
+    context_path.write_text(json.dumps(context, indent=2, sort_keys=True) + "\n")
+    summary = {
+        "table": str(path),
+        "cases": len(built["contexts"]),
+        "epochs": len(built["rows"]),
+        "per_case_epochs": {case_id: sum(1 for row in built["rows"] if row["case_id"] == case_id)
+                            for case_id in built["contexts"]},
+        "context": str(context_path),
+        "measure": ("%s%s band power" % ("relative " if args.relative else "", args.band)
+                    if args.band else "broadband RMS amplitude"),
+        "concentration_note": dosing.INTERPOLATED_NOTE,
+    }
+    if args.json:
+        print(json.dumps(summary, indent=2, sort_keys=True))
+    else:
+        print("cnseeg-audit epochs: %d cases, %d epochs written to %s"
+              % (summary["cases"], summary["epochs"], path))
+        print("  acquisition context per case written to %s" % context_path)
         print("  observed is %s" % summary["measure"])
         print("  %s" % dosing.INTERPOLATED_NOTE)
     return 0
