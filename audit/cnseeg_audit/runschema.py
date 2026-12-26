@@ -150,6 +150,27 @@ def withhold_for_clock(result, acquisition, asserted=None, sweep=None):
     return False
 
 
+def code_fingerprint(package_dir=None):
+    """A hash of the code that produced a run, from the files themselves.
+
+    A version string and a git commit both lie about the case that matters: a patched or dirty
+    install. Hashing the package's own source says what actually ran. It is not tamper-proof - a
+    person who can edit gates.json can edit this too - but it makes "same version, different
+    code" visible instead of silent.
+    """
+    import hashlib
+    from pathlib import Path as _Path
+    root = _Path(package_dir) if package_dir else _Path(__file__).resolve().parent
+    digest = hashlib.sha256()
+    files = sorted(p for p in root.rglob("*.py") if "__pycache__" not in p.parts)
+    for path in files:
+        digest.update(path.relative_to(root).as_posix().encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(path.read_bytes())
+        digest.update(b"\0")
+    return {"sha256": digest.hexdigest(), "files": len(files)}
+
+
 def annotate(result, customer_threshold=False, inputs=None, harness_version=None,
              acquisition=None):
     """Stamp a fresh run: schema version, harness version, per-gate reason and origin."""
@@ -165,6 +186,8 @@ def annotate(result, customer_threshold=False, inputs=None, harness_version=None
         if key is not None and key in config:
             gate["threshold_value"] = config[key]
     result["schema_version"] = SCHEMA_VERSION
+    if "code" not in result:
+        result["code"] = code_fingerprint()
     if harness_version is not None:
         result["harness_version"] = harness_version
     if inputs is not None:

@@ -231,6 +231,18 @@ def verify_run(run_dir, root=None, inputs_dir=None):
             raise runschema.RunSchemaError(
                 "this run's raw inputs have changed since the epoch table was built: "
                 + "; ".join(stale))
+    recorded_code = (result.get("code") or {}).get("sha256")
+    if not recorded_code:
+        raise runschema.RunSchemaError(
+            "this run recorded no code fingerprint, so there is no way to tell whether the "
+            "numbers came from the code that is running now")
+    current_code = runschema.code_fingerprint()["sha256"]
+    if current_code != recorded_code:
+        raise runschema.RunSchemaError(
+            "this run was made by different code: it recorded %s and this build is %s. The "
+            "numbers were not compared, because a comparison across two builds answers a "
+            "question nobody asked" % (recorded_code[:12], current_code[:12]))
+
     inputs = runschema.verify_inputs(result, root=root)
     if inputs["status"] == "mismatch":
         raise runschema.RunSchemaError(

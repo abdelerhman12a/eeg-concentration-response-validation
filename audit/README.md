@@ -62,6 +62,11 @@ So `run` will not report a verdict on a clock assumption the customer never made
 - A run that says nothing about the clock is withheld too. Silence is not zero.
 - `--clock-uncertainty 0` is a statement like any other: the customer is asserting the
   clocks are exact, and the run records that as their assertion, not as a measurement.
+- A finished run records a hash of the package source that produced it, and `verify`
+  compares that hash before it compares any number: a run made by a different build is
+  refused with the two hashes named, rather than compared as if the build did not matter.
+  A version string is the same for a patched build as for a clean one, which is why the
+  hash is of the files themselves.
 - What the command exits with is what the run's own numbers justify: `0` every gate
   passed, `1` a gate failed, `2` nothing was judged because the table was refused, `3`
   the verdict is withheld, `4` the run finished but at least one gate was not
