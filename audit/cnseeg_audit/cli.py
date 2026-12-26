@@ -30,6 +30,18 @@ def build_parser():
                       help="amplitude of the model under audit (a sign flip is a useful negative control)")
     demo.add_argument("--json", action="store_true", help="print the result set as JSON")
 
+    run = sub.add_parser("run", help="audit a customer epoch table and a customer model")
+    run.add_argument("--data", required=True, help="epoch table CSV (see SPEC.md)")
+    run.add_argument("--predictions", help="CSV of model predictions: case_id, prediction")
+    run.add_argument("--amplitude", type=float, default=None,
+                     help="instead of --predictions, audit a built-in Emax model with this amplitude")
+    run.add_argument("--ec50", type=float, default=1.8, help="EC50 for the built-in Emax model")
+    run.add_argument("--hill", type=float, default=2.5, help="Hill coefficient for the built-in Emax model")
+    run.add_argument("--threshold", type=float, default=None,
+                     help="maintenance threshold in concentration units per epoch, from the customer's own epoch length")
+    run.add_argument("--out", default="runs/audit", help="output directory")
+    run.add_argument("--json", action="store_true", help="print the result set as JSON")
+
     return parser
 
 
@@ -63,6 +75,64 @@ def _demo(args):
     return 0 if result["summary"]["failed"] == 0 else 1
 
 
+def _run(args):
+    from . import adapters, schema
+
+    if not args.predictions and args.amplitude is None:
+        raise SystemExit("give --predictions or --amplitude: an audit needs a model to audit")
+
+    cases = adapters.load_cases(args.data)
+    accepted, rejected = [], []
+    for case in cases:
+        problems = schema.validate_case(case)
+        if problems:
+            rejected.append({"case_id": case.get("case_id"), "problems": problems})
+        else:
+            accepted.append(case)
+    if not accepted:
+        raise SystemExit("every case was rejected:\n- " + "\n- ".join(
+            "%s: %s" % (r["case_id"], "; ".join(r["problems"])) for r in rejected))
+
+    if args.predictions:
+        model = adapters.CsvPredictionModel(args.predictions)
+    else:
+        model = models.EmaxModel(ec50=args.ec50, hill=args.hill, amp=args.amplitude)
+
+    cfg = {}
+    if args.threshold is not None:
+        cfg["maintenance_threshold"] = args.threshold
+    result = gates.run_all(accepted, model, cfg=cfg or None, synthetic_only=False)
+    matrix = vv40.build_matrix(result)
+
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    run_id = "audit-%s" % uuid.uuid4().hex[:12]
+    config = {"data": args.data, "predictions": args.predictions, "threshold": args.threshold,
+              "cases_accepted": len(accepted), "cases_rejected": len(rejected)}
+    inputs = [args.data] + ([args.predictions] if args.predictions else [])
+    extra = {"rejected_cases": rejected}
+    paths = report.write_all(result, matrix, None, out)
+    built = manifest.build(run_id, sys.argv, config, inputs=inputs, outputs=list(paths.values()),
+                           root=Path.cwd(), extra=extra)
+    paths = report.write_all(result, matrix, built, out)
+    built = manifest.build(run_id, sys.argv, config, inputs=inputs, outputs=list(paths.values()),
+                           root=Path.cwd(), extra=extra)
+    manifest.write(built, out / "manifest.json")
+    paths["manifest"] = str(out / "manifest.json")
+
+    if args.json:
+        print(json.dumps({"run_id": run_id, "summary": result["summary"],
+                          "cases": result["cases"], "rejected": rejected, "paths": paths}, indent=2))
+    else:
+        print("cnseeg-audit run: %d cases scored, %d rejected" % (result["cases"], len(rejected)))
+        for rejection in rejected:
+            print("  rejected %s: %s" % (rejection["case_id"], "; ".join(rejection["problems"])))
+        for gate_id, gate in result["gates"].items():
+            print("  %-20s %s" % (gate_id, gate["status"].upper()))
+        print("written to %s" % out)
+    return 0 if result["summary"]["failed"] == 0 and not rejected else 1
+
+
 def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -74,6 +144,8 @@ def main(argv=None):
         return 0
     if args.command == "demo":
         return _demo(args)
+    if args.command == "run":
+        return _run(args)
     parser.print_help()
     return 0
 

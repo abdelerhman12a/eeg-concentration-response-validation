@@ -18,6 +18,13 @@ customer adapter produces it.
 | `awake` | dB | no | a pre-induction reference, if one exists |
 | `prediction` | dB | no | the model's own output, if it was exported per epoch |
 
+**The maintenance threshold is per epoch and the customer sets it.** The
+default is 0.002 concentration units per epoch, which suits 5 s epochs and a slow
+target-controlled infusion. A case with a faster ramp satisfies it on zero epochs,
+and the run then reports `cases: 0` with every gate `indeterminate` rather than
+pretending to have scored something. Pass `--threshold` computed from the
+customer's own epoch length and pharmacokinetics.
+
 Rules: a case has at least 20 epochs after masking, `ce` is positive, `t` is
 strictly increasing, and no value is NaN or infinite. A case that breaks a rule
 is rejected with the reason, never silently dropped.
