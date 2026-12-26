@@ -74,6 +74,8 @@ def build_parser():
                      help="maintenance threshold in concentration units per epoch, from the customer's own epoch length")
     run.add_argument("--provenance", choices=("synthetic", "customer"), default="synthetic",
                      help="what the data is: 'customer' must be declared, it is never inferred from the run path")
+    run.add_argument("--sweep", default=None,
+                     help="a sweep --json report: the gate answer at each offset")
     run.add_argument("--clock-uncertainty", type=float, default=None, metavar="SECONDS",
                      help="how far the dosing clock may be off; 0 is an assertion that it is exact")
     run.add_argument("--time-tolerance", type=float, default=None,
@@ -350,8 +352,12 @@ def _run(args):
     runschema.annotate(result, acquisition=acquisition, inputs=[{"path": str(Path(p).resolve()),
                                         "sha256": runschema.sha256_file(p)}
                                        for p in inputs])
+    sweep_report = None
+    if getattr(args, "sweep", None):
+        sweep_report = json.loads(Path(args.sweep).read_text())
     runschema.withhold_for_clock(result, acquisition,
-                                 asserted=getattr(args, "clock_uncertainty", None))
+                                 asserted=getattr(args, "clock_uncertainty", None),
+                                 sweep=sweep_report)
     extra = {"rejected_cases": rejected}
     paths = report.write_all(result, matrix, None, out)
     built = manifest.build(run_id, sys.argv, config, inputs=inputs, outputs=list(paths.values()),

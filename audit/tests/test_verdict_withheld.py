@@ -112,3 +112,40 @@ def test_a_run_where_every_gate_passes_is_still_withheld(tmp_path):
     text = report.markdown(result, None)
     assert "Verdict withheld" in text
     assert "they are not a verdict" in text
+
+
+def test_a_moved_epoch_is_a_warning_when_the_gates_do_not_move(tmp_path):
+    """Too eager is its own failure: a warning the customer can act on beats a blanket refusal.
+
+    On a steep ramp a small offset moves every epoch's concentration and changes no gate's
+    answer. Withholding there would teach the customer to type zero to get past the tool.
+    """
+    table, context, predictions = build(tmp_path, uncertainty=30)
+    sweep_file = tmp_path / "sweep.json"
+    made = cli("sweep", "--file", tmp_path / "r.edf", "--channel", "EEG Fpz-Cz",
+               "--dosing", tmp_path / "d.csv", "--predictions", predictions,
+               "--clock-uncertainty", "2", "--json")
+    assert made.returncode == 0, made.stdout + made.stderr
+    sweep_file.write_text(made.stdout)
+
+    proc = cli("run", "--data", table, "--predictions", predictions, "--context", context,
+               "--sweep", sweep_file, "--out", tmp_path / "out")
+    assert proc.returncode in (0, 1), proc.stdout + proc.stderr
+    report = (tmp_path / "out" / "report.md").read_text()
+    assert "Verdict withheld" not in report
+    assert "Clock warning" in report
+
+
+def test_a_sweep_that_changes_an_answer_still_withholds(tmp_path):
+    table, context, predictions = build(tmp_path, uncertainty=30)
+    sweep_file = tmp_path / "sweep.json"
+    made = cli("sweep", "--file", tmp_path / "r.edf", "--channel", "EEG Fpz-Cz",
+               "--dosing", tmp_path / "d.csv", "--predictions", predictions,
+               "--clock-uncertainty", "30", "--json")
+    assert made.returncode == 3, made.stdout + made.stderr
+    sweep_file.write_text(made.stdout)
+
+    proc = cli("run", "--data", table, "--predictions", predictions, "--context", context,
+               "--sweep", sweep_file, "--out", tmp_path / "out")
+    assert proc.returncode == 3, proc.stdout + proc.stderr
+    assert "Verdict withheld" in (tmp_path / "out" / "report.md").read_text()

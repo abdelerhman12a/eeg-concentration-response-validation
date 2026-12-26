@@ -48,6 +48,9 @@ def markdown(result, matrix, manifest=None):
                                                          data["uncovered_epochs"])
                           for shift, data in withheld["shifts"].items())))
             lines.append("")
+    if result.get("clock_warning"):
+        lines.append("Clock warning: %s" % result["clock_warning"]["statement"])
+        lines.append("")
     lines.append("Cases submitted: %d, scored: %d, rejected: %d. Gates passed: %d of %d." % (
         counts.get("submitted", result.get("cases", 0)), result.get("cases", 0),
         counts.get("rejected", 0), result["summary"]["passed"], result["summary"]["gates"]))

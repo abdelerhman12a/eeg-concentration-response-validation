@@ -101,16 +101,18 @@ CLOCK_UNSTATED = (
 )
 
 
-def withhold_for_clock(result, acquisition, asserted=None):
-    """Withhold when the clock question is either answered badly or not answered.
+def withhold_for_clock(result, acquisition, asserted=None, sweep=None):
+    """Withhold when the clock question is answered badly or not answered at all.
 
     Silence is not zero: a run that says nothing about the clocks has assumed they agreed,
     and that assumption is the whole question. An explicit zero is different - the customer
     has asserted the clocks are exact, and the assertion is recorded as theirs.
+
+    A stated uncertainty is judged by what it does to the answer, not by how far it moves
+    the epochs. On a steep ramp every epoch can move and every gate can still agree; a tool
+    that withheld there would teach the customer to type zero to get past it.
     """
     timing = (acquisition or {}).get("timing") or {}
-    if timing.get("sensitive"):
-        return withhold_for_timing(result, acquisition)
     stated = timing.get("clock_uncertainty_seconds")
     if asserted is None and stated is None:
         result["verdict_withheld"] = {
@@ -118,6 +120,29 @@ def withhold_for_clock(result, acquisition, asserted=None):
             "statement": CLOCK_UNSTATED,
         }
         return True
+    if sweep is not None:
+        if sweep.get("sensitive"):
+            withheld = withhold_for_timing(result, {"timing": dict(
+                timing, sensitive=True,
+                clock_uncertainty_seconds=sweep.get("clock_uncertainty_seconds"))})
+            result["verdict_withheld"]["differing_shifts"] = sweep.get("differing_shifts")
+            return withheld
+        result["clock_uncertainty"] = {
+            "seconds": asserted if asserted is not None else stated,
+            "source": "asserted by the caller" if asserted is not None else "measured by epochs",
+        }
+        if timing.get("sensitive"):
+            result["clock_warning"] = {
+                "statement": (
+                    "Under the stated clock uncertainty the concentration attached to some "
+                    "epochs would move, but every gate answers the same at every offset in "
+                    "that range, so the verdict stands. The moved epochs are reported."),
+                "clock_uncertainty_seconds": timing.get("clock_uncertainty_seconds"),
+                "shifts": timing.get("shifts"),
+            }
+        return False
+    if timing.get("sensitive"):
+        return withhold_for_timing(result, acquisition)
     result["clock_uncertainty"] = {
         "seconds": asserted if asserted is not None else stated,
         "source": "asserted by the caller" if asserted is not None else "measured by epochs",
