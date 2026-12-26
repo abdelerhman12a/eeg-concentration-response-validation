@@ -97,6 +97,23 @@ def gate_amplitude_sign(rows, cfg):
     }
 
 
+def _bootstrap_bounds(values, draws=2000, alpha=0.05, seed=0):
+    """A deterministic interval for the median, from the cases the run actually has.
+
+    A comparison that decides a verdict on a margin should say how sure it is of that
+    margin. Resampling the cases is the cheapest honest version: it says what the median
+    would look like if this cohort were drawn again from the same population.
+    """
+    values = np.asarray([v for v in values if np.isfinite(v)], dtype=float)
+    if values.size == 0:
+        return (float("nan"), float("nan"))
+    if values.size == 1:
+        return (float(values[0]), float(values[0]))
+    rng = np.random.default_rng(seed)
+    medians = np.median(rng.choice(values, size=(draws, values.size), replace=True), axis=1)
+    return (float(np.quantile(medians, alpha / 2)), float(np.quantile(medians, 1 - alpha / 2)))
+
+
 def _explained_by(x, y):
     """How much of y a straight line in x explains: the R^2 of that fit."""
     x = np.asarray(x, dtype=float)
@@ -140,9 +157,10 @@ def gate_attributable_share(rows, cfg, cases=None, model=None):
             if np.isfinite(explained_by_ce) and np.isfinite(explained_by_time):
                 margins.append(explained_by_ce - explained_by_time)
         margin = float(np.median(margins)) if margins else float("nan")
-    follows_time = bool(np.isfinite(margin) and margin < cfg["share_time_margin"])
-    indistinguishable = bool(np.isfinite(margin)
-                             and abs(margin) <= cfg["share_time_margin_epsilon"])
+    share_low, share_high = _bootstrap_bounds(margins)
+    follows_time = bool(np.isfinite(share_high) and share_high <= cfg["share_time_margin"])
+    indistinguishable = bool(np.isfinite(share_low)
+                             and share_low <= cfg["share_time_margin"] < share_high)
     reason = None
     if follows_time:
         status = "fail"
@@ -162,6 +180,7 @@ def gate_attributable_share(rows, cfg, cases=None, model=None):
             "median_predicted_change": pred,
             "ratio_to_attributable": ratio,
             "concentration_over_time_explained": margin,
+            "margin_low": share_low, "margin_high": share_high,
         },
         "threshold": {"ratio_band": [lo, hi],
                       "min_concentration_over_time": cfg["share_time_margin"]},
@@ -236,17 +255,24 @@ def gate_lag_sensitivity(cases, model, cfg):
     status = "pass" if (np.isfinite(kept) and kept >= cfg["lag_share_fraction"]) else "fail"
     if not base or not lagged:
         status = "indeterminate"
-    follows_lag = bool(np.isfinite(margin) and margin < cfg["lag_separation_margin"])
+    lag_low, lag_high = _bootstrap_bounds(margins)
+    follows_lag = bool(np.isfinite(lag_high) and lag_high <= cfg["lag_separation_margin"])
+    cannot_tell = bool(np.isfinite(lag_low) and lag_low <= cfg["lag_separation_margin"] < lag_high)
     if follows_lag:
         # The model follows the lagged concentration at least as well as the observed one.
         status = "fail"
+    elif cannot_tell and status == "pass":
+        status = "indeterminate"
+        reason = ("the cases do not agree on whether the model follows concentration or a "
+                  "lagged version of it")
     return {
         "id": "lag_sensitivity",
         "question": "Does a pharmacokinetic lag borrowed from another agent survive as a regressor?",
         "status": status,
         "metrics": {"share_unlagged": share_base, "share_lagged": share_lag,
                     "share_retained": kept, "lag_epochs": cfg["lag_epochs"],
-                    "tracks_observed_over_lagged": margin},
+                    "tracks_observed_over_lagged": margin,
+                    "margin_low": lag_low, "margin_high": lag_high},
         "threshold": {"min_share_retained": cfg["lag_share_fraction"],
                       "min_margin_over_lagged": cfg["lag_separation_margin"]},
         "reason": ("the model's predictions follow a lagged concentration at least as closely "
