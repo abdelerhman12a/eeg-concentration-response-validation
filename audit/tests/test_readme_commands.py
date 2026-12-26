@@ -73,3 +73,82 @@ def test_every_documented_command_runs_and_matches_its_stated_outcome(tmp_path):
 
     inverted = json.loads((tmp_path / "runs_inverted" / "gates.json").read_text())
     assert inverted["gates"]["amplitude_sign"]["status"] == "fail"
+
+
+# --- step-030: the page's promises are parsed, not restated -----------------
+#
+# Round 7 of the council: a test that hardcodes the expected outcome recreates the
+# copy it was meant to remove. The README states what it expects in prose next to
+# each command, so the test reads those statements and holds the software to them.
+
+def expected_outcomes(text):
+    """Map each documented command to the outcome the page promises for it."""
+    promised = {}
+    blocks = re.findall(r"```bash\n(.*?)```(.*?)(?=```|\Z)", text, flags=re.S)
+    for block, after in blocks:
+        commands = [c.strip() for c in block.strip().splitlines() if c.strip().startswith("cnseeg-audit")]
+        prose = " ".join(after.split())
+        for command in commands:
+            if "fails" in prose:
+                match = re.search(r"`([a-z_]+)` fails", prose)
+                promised[command] = {"exit_nonzero": True,
+                                     "gate": match.group(1) if match else None,
+                                     "gate_status": "fail"}
+            elif "every gate PASS" in prose:
+                promised[command] = {"exit_nonzero": False, "gate": None, "gate_status": "pass"}
+    return promised
+
+
+def test_the_page_promises_an_outcome_for_each_run_command():
+    promised = expected_outcomes(README.read_text())
+    runs = [c for c in promised if " run " in c]
+    assert len(runs) == 2, promised
+    statuses = sorted(p["gate_status"] for p in promised.values() if p["gate"])
+    assert statuses == ["fail"], promised
+
+
+def check_page(text, tmp_path):
+    """Run a README and compare every outcome with what that README promised."""
+    promised = expected_outcomes(text)
+    problems = []
+
+    # the page's first command produces the files the others consume
+    for command in audit_commands(text):
+        if " example " in command:
+            concrete = command.replace("examples/customer", str(tmp_path / "customer"))
+            run_command(concrete, ROOT)
+
+    for command in audit_commands(text):
+        if " run " in command and command not in promised:
+            problems.append("%s: the page documents a run without stating what it should do (prose: %r)"
+                            % (command, text[text.find(command) + len(command):][:120]))
+
+    for command, promise in promised.items():
+        concrete = (command.replace("examples/customer", str(tmp_path / "customer"))
+                            .replace("runs/customer", str(tmp_path / "runs_customer"))
+                            .replace("runs/inverted", str(tmp_path / "runs_inverted")))
+        proc = run_command(concrete, ROOT)
+        if promise["exit_nonzero"] and proc.returncode == 0:
+            problems.append("%s: the page says it fails, it exited 0" % command)
+        if not promise["exit_nonzero"] and proc.returncode != 0:
+            problems.append("%s: the page says it passes, it exited %d" % (command, proc.returncode))
+        if promise["gate"]:
+            target = tmp_path / "runs_inverted" / "gates.json"
+            if target.exists():
+                actual = json.loads(target.read_text())["gates"][promise["gate"]]["status"]
+                if actual != promise["gate_status"]:
+                    problems.append("%s: the page promises %s %s, the run says %s"
+                                    % (promise["gate"], promise["gate_status"], "", actual))
+    return problems
+
+
+def test_the_page_as_written_keeps_its_promises(tmp_path):
+    assert check_page(README.read_text(), tmp_path) == []
+
+
+def test_a_flipped_promise_is_caught(tmp_path):
+    """The acceptance test round 7 asked for: change only the promise, not the code."""
+    text = README.read_text().replace("`amplitude_sign` fails", "`amplitude_sign` passes")
+    problems = check_page(text, tmp_path)
+    assert problems, "flipping the promised gate status must fail the check"
+    assert "amplitude_sign" in " ".join(problems)
