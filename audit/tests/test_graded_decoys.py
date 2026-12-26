@@ -67,11 +67,13 @@ def test_the_amplitude_gate_notices_a_gain_error_well_inside_a_factor_of_two():
     assert flip <= 12.0, flip
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "Known gap, recorded rather than hidden: at a weight of 0.5 - half the model's response "
-    "is a time ramp and not concentration at all - attributable_share still passes, and it "
-    "does not fail until the model is nearly all ramp. A gate that exists to catch a "
-    "time-following model should not tolerate half of one."))
 def test_the_share_gate_notices_a_model_that_is_half_time_driven():
+    """The gap step-068 measured and step-069 closed.
+
+    A swing of the right size is not a swing that follows concentration: on a ramp the two
+    rise together, so the size band passes a model that follows the clock. The gate now also
+    asks which of the two explains the model's own predictions better.
+    """
     by_weight, _ = sweep()
     assert by_weight[0.5]["attributable_share"] == "fail", by_weight[0.5]
+    assert by_weight[1.0]["attributable_share"] == "pass", by_weight[1.0]

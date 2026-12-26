@@ -37,6 +37,8 @@ def main():
     problems = []
     if lag_flip is None or lag_flip < 0.6:
         problems.append("the lag gate no longer notices a quarter-time-driven model")
+    if share_flip is None or share_flip < 0.5:
+        problems.append("attributable_share no longer notices a model that is half time-driven")
     if amplitude_flip is None or amplitude_flip > 12.0:
         problems.append("the amplitude gate no longer notices a gain error inside a factor of two")
     for problem in problems:

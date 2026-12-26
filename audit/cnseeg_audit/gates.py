@@ -21,6 +21,8 @@ DEFAULTS = {
     "null_margin": 0.10,
     "mask_share_tolerance": 0.20,
     "lag_separation_margin": 0.0,
+    "share_time_margin": 0.0,
+    "share_time_margin_epsilon": 0.002,
     "lag_epochs": 3,
     "lag_share_fraction": 0.5,
 }
@@ -95,7 +97,20 @@ def gate_amplitude_sign(rows, cfg):
     }
 
 
-def gate_attributable_share(rows, cfg):
+def _explained_by(x, y):
+    """How much of y a straight line in x explains: the R^2 of that fit."""
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
+    if x.size < 2 or np.allclose(x, x[0]):
+        return float("nan")
+    design = np.vstack([x, np.ones_like(x)]).T
+    coefficients, *_ = np.linalg.lstsq(design, y, rcond=None)
+    residual = float(np.sum((y - design @ coefficients) ** 2))
+    total = float(np.sum((y - y.mean()) ** 2))
+    return 1.0 - residual / total if total > 0 else float("nan")
+
+
+def gate_attributable_share(rows, cfg, cases=None, model=None):
     share = _median(rows, "share")
     attributable_change = share * _median(rows, "observed_change") if np.isfinite(share) else float("nan")
     pred = _median(rows, "predicted_change")
@@ -104,6 +119,39 @@ def gate_attributable_share(rows, cfg):
     status = "pass" if (np.isfinite(ratio) and lo <= ratio <= hi) else "fail"
     if not rows:
         status = "indeterminate"
+
+    # A swing of the right size is not the same thing as a swing that follows
+    # concentration. On a ramp, elapsed time and concentration rise together, so a model
+    # that follows the clock can land inside the band the whole way. The gate therefore
+    # also asks which of the two explains the model's own predictions better.
+    margin = float("nan")
+    if cases and model is not None:
+        margins = []
+        for case in cases:
+            mask = maintenance_mask(case["ce"], cfg["maintenance_threshold"]) & artifact_mask(
+                case["observed"], cfg["artifact_k"])
+            ce = case["ce"][mask]
+            if ce.size < cfg["min_epochs"]:
+                continue
+            index = np.flatnonzero(mask)
+            predicted = model.predict(ce, case_id=case["case_id"], index=index)
+            explained_by_ce = _explained_by(ce, predicted)
+            explained_by_time = _explained_by(index.astype(float), predicted)
+            if np.isfinite(explained_by_ce) and np.isfinite(explained_by_time):
+                margins.append(explained_by_ce - explained_by_time)
+        margin = float(np.median(margins)) if margins else float("nan")
+    follows_time = bool(np.isfinite(margin) and margin < cfg["share_time_margin"])
+    indistinguishable = bool(np.isfinite(margin)
+                             and abs(margin) <= cfg["share_time_margin_epsilon"])
+    reason = None
+    if follows_time:
+        status = "fail"
+        reason = ("elapsed time explains the model's predictions at least as well as "
+                  "concentration does")
+    elif indistinguishable and status == "pass":
+        status = "indeterminate"
+        reason = ("this data cannot separate a model that follows concentration from one that "
+                  "follows the clock: the two explain the predictions equally well")
     return {
         "id": "attributable_share",
         "question": "How much of the raw swing follows concentration, and is the model scored against that part?",
@@ -113,8 +161,11 @@ def gate_attributable_share(rows, cfg):
             "attributable_change": attributable_change,
             "median_predicted_change": pred,
             "ratio_to_attributable": ratio,
+            "concentration_over_time_explained": margin,
         },
-        "threshold": {"ratio_band": [lo, hi]},
+        "threshold": {"ratio_band": [lo, hi],
+                      "min_concentration_over_time": cfg["share_time_margin"]},
+        "reason": reason,
     }
 
 
@@ -305,7 +356,7 @@ def run_all(cases, model, benchmark=None, cfg=None, synthetic_only=True, with_pe
     rows = _rows(cases, model, cfg)
     results = {
         "amplitude_sign": gate_amplitude_sign(rows, cfg),
-        "attributable_share": gate_attributable_share(rows, cfg),
+        "attributable_share": gate_attributable_share(rows, cfg, cases=cases, model=model),
         "mask_sensitivity": gate_mask_sensitivity(cases, model, cfg),
         "lag_sensitivity": gate_lag_sensitivity(cases, model, cfg),
         "awake_baseline": gate_awake_baseline(cases, cfg),
