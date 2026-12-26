@@ -35,8 +35,10 @@ def markdown(result, matrix, manifest=None):
     model = result.get("model", {})
     lines.append("# Audit run: %s" % model.get("name", "model"))
     lines.append("")
-    lines.append("Cases scored: %d. Gates passed: %d of %d." % (
-        result.get("cases", 0), result["summary"]["passed"], result["summary"]["gates"]))
+    counts = result.get("counts", {})
+    lines.append("Cases submitted: %d, scored: %d, rejected: %d. Gates passed: %d of %d." % (
+        counts.get("submitted", result.get("cases", 0)), result.get("cases", 0),
+        counts.get("rejected", 0), result["summary"]["passed"], result["summary"]["gates"]))
     lines.append("")
     lines.append("| Gate | Question | Status |")
     lines.append("|---|---|---|")
@@ -119,8 +121,10 @@ def html_document(result, matrix, manifest=None, title=None):
              "<title>%s</title>" % html.escape(title),
              "<style>%s</style>" % CSS, "</head><body>",
              "<h1>%s</h1>" % html.escape(title),
-             "<p>Cases scored: %d. Gates passed: %d of %d.</p>" % (
-                 result.get("cases", 0), result["summary"]["passed"], result["summary"]["gates"]),
+             "<p>Cases submitted: %d, scored: %d, rejected: %d. Gates passed: %d of %d.</p>" % (
+                 result.get("counts", {}).get("submitted", result.get("cases", 0)),
+                 result.get("cases", 0), result.get("counts", {}).get("rejected", 0),
+                 result["summary"]["passed"], result["summary"]["gates"]),
              "<table><tr><th>Gate</th><th>Question</th><th>Status</th></tr>"]
     for gate_id, gate in result["gates"].items():
         parts.append("<tr><td>%s</td><td>%s</td><td class=\"%s\">%s</td></tr>" % (

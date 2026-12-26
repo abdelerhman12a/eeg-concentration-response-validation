@@ -39,6 +39,8 @@ def build_parser():
     run.add_argument("--hill", type=float, default=2.5, help="Hill coefficient for the built-in Emax model")
     run.add_argument("--threshold", type=float, default=None,
                      help="maintenance threshold in concentration units per epoch, from the customer's own epoch length")
+    run.add_argument("--provenance", choices=("synthetic", "customer"), default="synthetic",
+                     help="what the data is: 'customer' must be declared, it is never inferred from the run path")
     run.add_argument("--out", default="runs/audit", help="output directory")
     run.add_argument("--json", action="store_true", help="print the result set as JSON")
 
@@ -82,9 +84,18 @@ def _run(args):
         raise SystemExit("give --predictions or --amplitude: an audit needs a model to audit")
 
     cases = adapters.load_cases(args.data)
+    submitted = len(cases)
+    if args.predictions:
+        model = adapters.CsvPredictionModel(args.predictions)
+    else:
+        model = models.EmaxModel(ec50=args.ec50, hill=args.hill, amp=args.amplitude)
+
     accepted, rejected = [], []
     for case in cases:
         problems = schema.validate_case(case)
+        if not problems and isinstance(model, adapters.CsvPredictionModel):
+            if not model.covers(case["case_id"], len(case["t"])):
+                problems = ["%s: no prediction for every epoch of this case" % case["case_id"]]
         if problems:
             rejected.append({"case_id": case.get("case_id"), "problems": problems})
         else:
@@ -93,21 +104,18 @@ def _run(args):
         raise SystemExit("every case was rejected:\n- " + "\n- ".join(
             "%s: %s" % (r["case_id"], "; ".join(r["problems"])) for r in rejected))
 
-    if args.predictions:
-        model = adapters.CsvPredictionModel(args.predictions)
-    else:
-        model = models.EmaxModel(ec50=args.ec50, hill=args.hill, amp=args.amplitude)
-
     cfg = {}
     if args.threshold is not None:
         cfg["maintenance_threshold"] = args.threshold
-    result = gates.run_all(accepted, model, cfg=cfg or None, synthetic_only=False)
+    result = gates.run_all(accepted, model, cfg=cfg or None,
+                           synthetic_only=(args.provenance == "synthetic"))
     matrix = vv40.build_matrix(result)
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     run_id = "audit-%s" % uuid.uuid4().hex[:12]
     config = {"data": args.data, "predictions": args.predictions, "threshold": args.threshold,
+              "provenance": args.provenance, "cases_submitted": submitted,
               "cases_accepted": len(accepted), "cases_rejected": len(rejected)}
     inputs = [args.data] + ([args.predictions] if args.predictions else [])
     extra = {"rejected_cases": rejected}
@@ -124,13 +132,15 @@ def _run(args):
         print(json.dumps({"run_id": run_id, "summary": result["summary"],
                           "cases": result["cases"], "rejected": rejected, "paths": paths}, indent=2))
     else:
-        print("cnseeg-audit run: %d cases scored, %d rejected" % (result["cases"], len(rejected)))
+        print("cnseeg-audit run: %d submitted, %d scored, %d rejected"
+              % (submitted, result["cases"], len(rejected)))
         for rejection in rejected:
             print("  rejected %s: %s" % (rejection["case_id"], "; ".join(rejection["problems"])))
         for gate_id, gate in result["gates"].items():
             print("  %-20s %s" % (gate_id, gate["status"].upper()))
         print("written to %s" % out)
-    return 0 if result["summary"]["failed"] == 0 and not rejected else 1
+    clean = result["summary"]["failed"] == 0 and not rejected and result["cases"] > 0
+    return 0 if clean else 1
 
 
 def main(argv=None):

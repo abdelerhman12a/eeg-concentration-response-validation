@@ -263,6 +263,7 @@ def run_all(cases, model, benchmark=None, cfg=None, synthetic_only=True):
         "config": cfg,
         "synthetic_only": bool(synthetic_only),
         "cases": len(rows),
+        "counts": {"submitted": len(cases), "scored": len(rows), "rejected": len(cases) - len(rows)},
         "gates": results,
         "summary": {"gates": len(results), "passed": passed,
                     "failed": sum(1 for r in results.values() if r["status"] == "fail")},

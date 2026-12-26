@@ -72,6 +72,11 @@ class CsvPredictionModel:
     def describe(self):
         return {"name": self.name, "kind": self.kind, "cases": len(self._by_case)}
 
+    def covers(self, case_id, n_epochs):
+        """True when this table has a prediction for every epoch of the case."""
+        arr = self._by_case.get(case_id)
+        return arr is not None and arr.size >= n_epochs
+
     def predict(self, ce, case_id=None, index=None):
         if case_id is None:
             raise ValueError("a prediction table needs a case id to index by")

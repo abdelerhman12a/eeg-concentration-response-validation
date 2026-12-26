@@ -39,11 +39,13 @@ def run_cli(*args):
 def test_the_customer_path_scores_cases_and_writes_artefacts(tmp_path):
     data, preds = write_inputs(tmp_path)
     out = tmp_path / "audit"
-    proc = run_cli("--data", str(data), "--predictions", str(preds), "--out", str(out), "--threshold", "0.02")
+    proc = run_cli("--data", str(data), "--predictions", str(preds), "--out", str(out),
+                   "--threshold", "0.02", "--provenance", "customer")
     assert proc.returncode == 0, proc.stderr
     result = json.loads((out / "gates.json").read_text())
     assert result["cases"] == 2
     assert result["synthetic_only"] is False
+    assert result["counts"] == {"submitted": 2, "scored": 2, "rejected": 0}
     for name in ("gates.json", "credibility_matrix.json", "report.md", "report.html", "manifest.json"):
         assert (out / name).exists(), name
 
@@ -51,7 +53,8 @@ def test_the_customer_path_scores_cases_and_writes_artefacts(tmp_path):
 def test_a_real_run_is_not_labelled_synthetic(tmp_path):
     data, preds = write_inputs(tmp_path)
     out = tmp_path / "audit"
-    run_cli("--data", str(data), "--predictions", str(preds), "--out", str(out), "--threshold", "0.02")
+    run_cli("--data", str(data), "--predictions", str(preds), "--out", str(out),
+            "--threshold", "0.02", "--provenance", "customer")
     matrix = json.loads((out / "credibility_matrix.json").read_text())
     gaps = [g["gap"] for g in matrix["evidence_gaps"]]
     assert "real-world validation evidence" not in gaps
@@ -91,3 +94,35 @@ def test_a_builtin_model_can_be_audited_instead(tmp_path):
     proc = run_cli("--data", str(data), "--amplitude", "6", "--out", str(out), "--threshold", "0.02")
     assert proc.returncode == 0, proc.stderr
     assert json.loads((out / "gates.json").read_text())["cases"] == 2
+
+
+def test_provenance_is_declared_never_inferred(tmp_path):
+    data, preds = write_inputs(tmp_path)
+    out = tmp_path / "audit"
+    run_cli("--data", str(data), "--predictions", str(preds), "--out", str(out), "--threshold", "0.02")
+    result = json.loads((out / "gates.json").read_text())
+    assert result["synthetic_only"] is True, "a run must not upgrade itself to real data by being pointed at a CSV"
+
+
+def test_zero_scored_cases_exits_non_zero(tmp_path):
+    data, preds = write_inputs(tmp_path)
+    out = tmp_path / "audit"
+    proc = run_cli("--data", str(data), "--predictions", str(preds), "--out", str(out),
+                   "--threshold", "0.000001")
+    assert proc.returncode != 0
+    assert json.loads((out / "gates.json").read_text())["cases"] == 0
+
+
+def test_a_case_missing_one_prediction_is_rejected_by_name(tmp_path):
+    data, preds = write_inputs(tmp_path, n_cases=2)
+    rows = preds.read_text().splitlines()
+    last = max(i for i, row in enumerate(rows) if row.startswith("syn-001,"))
+    rows.pop(last)  # syn-001 is now one prediction short
+    preds.write_text("\n".join(rows) + "\n")
+    out = tmp_path / "audit"
+    proc = run_cli("--data", str(data), "--predictions", str(preds), "--out", str(out),
+                   "--threshold", "0.02", "--provenance", "customer")
+    assert proc.returncode != 0
+    manifest = json.loads((out / "manifest.json").read_text())
+    rejected = {r["case_id"] for r in manifest["rejected_cases"]}
+    assert "syn-001" in rejected
