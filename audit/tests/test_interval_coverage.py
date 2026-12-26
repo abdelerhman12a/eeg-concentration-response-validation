@@ -74,15 +74,30 @@ def test_a_case_count_that_meets_the_nominal_level_is_not_stamped():
     assert gates.COVERAGE_SCOPE in gates.interval_note(3)
 
 
-def test_the_interval_is_called_a_spread_below_the_count_that_held_up():
-    assert gates.MIN_COVERED_UNITS == 4
-    for units in (2, 3):
+def test_the_claim_reads_its_own_row_not_a_cutoff(monkeypatch):
+    # Coverage is not monotone in the unit count, so a single threshold would call a row
+    # supported while that row is stamped under-covered. This table is the reviewer's case:
+    # five units measured worse than six.
+    monkeypatch.setattr(gates, "INTERVAL_COVERAGE", {4: 29, 5: 25, 6: 29})
+    five = gates.interval_claim(5)
+    assert "falls short of 95%" in five
+    assert "do not use it as a release check" in five
+    assert "supported" not in five
+    six = gates.interval_claim(6)
+    assert "not shown to fall short" in six
+    assert "not evidence of 95% coverage" in six
+    assert "supported" not in six
+    four = gates.interval_claim(4)
+    assert "not shown to fall short" in four
+
+
+def test_the_claim_never_promises_coverage_and_names_the_scope():
+    for units in (2, 3, 4, 5, 8, 20, 7, 30):
         claim = gates.interval_claim(units)
-        assert "not a validated 95% interval" in claim
-        assert "below the 4 units" in claim
-    supported = gates.interval_claim(5)
-    assert "supported by the measurement" in supported
-    assert "not a validated" not in supported
+        assert "supported" not in claim
+        assert "synthetic cohorts" in claim or "not measured" in claim or "was not measured" in claim
+    assert "not on your data" in gates.interval_claim(3)
+    assert "coverage was not measured" in gates.interval_claim(7)
 
 
 def test_an_unmeasured_case_count_says_so():

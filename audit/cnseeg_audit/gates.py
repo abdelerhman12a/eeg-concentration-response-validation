@@ -173,31 +173,29 @@ def interval_note(case_count, units=None):
     return text
 
 
-# The smallest unit count at which the measured coverage was not stamped under-covered: below
-# it the interval is a spread, and calling it a 95% interval would be a claim the measurement
-# does not support.
-MIN_COVERED_UNITS = min(n for n in INTERVAL_COVERAGE if not coverage_row(n)["under_covered"])
-
-
 def interval_claim(units):
     """What this interval may honestly be called at this many units.
 
-    An analyst reads "quoted for 2 subjects" and repeats "95% coverage verified at subject
-    level". This says what was measured instead: below the smallest count whose coverage held
-    up, the interval is a spread and nothing more.
+    No cutoff: the claim reads the coverage row for its own unit count, because coverage is not
+    monotone in the number of units (eight units measured worse than five) and a single
+    threshold would label a row "supported" while that row is stamped under-covered. The claim
+    also never says "supported": the measurement says what it can, and what it cannot say is
+    anything about the customer's own data.
     """
     row = coverage_row(units)
     if row is None:
-        return ("the interval over %d unit(s) is a spread, not a validated 95%% interval: no "
-                "coverage was measured at that count" % units)
-    measured = ("measured coverage %.0f%% (95%% interval %.0f-%.0f%% from %d cohorts)"
+        return ("the interval over %d unit(s) is a spread, not a validated 95%% interval: "
+                "coverage was not measured at that count" % units)
+    measured = ("measured coverage %.0f%% (95%% interval %.0f-%.0f%% from %d cohorts) on "
+                "synthetic cohorts of this size, not on your data"
                 % (100 * row["share"], 100 * row["low"], 100 * row["high"], row["trials"]))
     if row["under_covered"]:
         return ("the interval over %d unit(s) is a spread, not a validated 95%% interval: %s, "
-                "below the %d units at which the measurement held up" % (units, measured,
-                                                                        MIN_COVERED_UNITS))
-    return ("the interval over %d unit(s) is supported by the measurement: %s"
-            % (units, measured))
+                "and the measurement falls short of 95%% at this count; do not use it as a "
+                "release check" % (units, measured))
+    return ("the interval over %d unit(s) was not shown to fall short of 95%%: %s; that is not "
+            "evidence of 95%% coverage, and the interval is a spread rather than a validated "
+            "release check" % (units, measured))
 
 
 def _bootstrap_bounds(values, draws=2000, alpha=0.05, seed=0, units=None):
