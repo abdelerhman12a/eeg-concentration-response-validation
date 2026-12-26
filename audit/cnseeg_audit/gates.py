@@ -244,7 +244,36 @@ def gate_awake_baseline(cases, cfg):
     }
 
 
-def run_all(cases, model, benchmark=None, cfg=None, synthetic_only=True):
+def per_case(cases, model, cfg=None, benchmark=None):
+    """Each gate's status for each case alone, so a pooled verdict cannot hide a split cohort."""
+    out = {}
+    for case in cases:
+        case_bench = None
+        if benchmark is not None:
+            case_bench = {arm: [c for c in group if c.get("case_id") == case.get("case_id")]
+                          for arm, group in benchmark.items()}
+            case_bench = {arm: group for arm, group in case_bench.items() if group}
+        result = run_all([case], model, benchmark=case_bench, cfg=cfg, synthetic_only=True,
+                         with_per_case=False)
+        for gate_id, gate in result["gates"].items():
+            out.setdefault(gate_id, {})[case["case_id"]] = gate["status"]
+    return out
+
+
+def disagreements(per_case_map):
+    """Gates where the cases did not agree, with the counts of each status."""
+    split = {}
+    for gate_id, by_case in (per_case_map or {}).items():
+        counts = {}
+        for status in by_case.values():
+            counts[status] = counts.get(status, 0) + 1
+        decided = {status for status in counts if status != "indeterminate"}
+        if len(decided) > 1:
+            split[gate_id] = counts
+    return split
+
+
+def run_all(cases, model, benchmark=None, cfg=None, synthetic_only=True, with_per_case=True):
     """Run every gate that exists in this version and return the result set."""
     cfg = dict(DEFAULTS, **(cfg or {}))
     rows = _rows(cases, model, cfg)
@@ -268,6 +297,9 @@ def run_all(cases, model, benchmark=None, cfg=None, synthetic_only=True):
         "summary": {"gates": len(results), "passed": passed,
                     "failed": sum(1 for r in results.values() if r["status"] == "fail")},
     }
+    if with_per_case and len(cases) > 1:
+        result["per_case"] = per_case(cases, model, cfg=cfg, benchmark=benchmark)
+        result["disagreements"] = disagreements(result["per_case"])
     from . import __version__, runschema
     runschema.annotate(result,
                        customer_threshold=(cfg["maintenance_threshold"] != DEFAULTS["maintenance_threshold"]),

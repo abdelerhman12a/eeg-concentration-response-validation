@@ -182,6 +182,37 @@ def _input_lines(verification):
     return lines
 
 
+def _per_case_lines(result):
+    per_case = result.get("per_case") or {}
+    if not per_case:
+        return []
+    case_ids = sorted({case for by_case in per_case.values() for case in by_case})
+    lines = ["## Each case on its own", "",
+             "The pooled verdict above is one number over every case. This is the same gates run "
+             "on each case alone, so a cohort that is half passing cannot read as a pass.", ""]
+    lines.append("| Gate | " + " | ".join(case_ids) + " |")
+    lines.append("|---" * (len(case_ids) + 1) + "|")
+    for gate_id in sorted(per_case):
+        cells = []
+        for case_id in case_ids:
+            _colour, label, _decided = verdict({"status": per_case[gate_id].get(case_id)})
+            cells.append(label)
+        lines.append("| %s | %s |" % (gate_id, " | ".join(cells)))
+    lines.append("")
+    split = result.get("disagreements") or {}
+    if split:
+        lines.append("The cases disagree on %d gate(s): %s. The pooled verdict is not the "
+                     "cohort's answer for those gates." % (
+                         len(split), "; ".join("%s (%s)" % (
+                             gate_id, ", ".join("%s %d" % (status, count)
+                                                for status, count in sorted(counts.items())))
+                             for gate_id, counts in sorted(split.items()))))
+    else:
+        lines.append("Every gate reached the same verdict in every case.")
+    lines.append("")
+    return lines
+
+
 def _acquisition_lines(result):
     acquisition = result.get("acquisition")
     lines = ["## Acquisition", ""]
@@ -232,6 +263,7 @@ def markdown(result, verification=None):
         threshold_line = _threshold_line(gate)
         if threshold_line:
             lines.extend([threshold_line, ""])
+    lines.extend(_per_case_lines(result))
     lines.extend(_acquisition_lines(result))
     lines.extend(_input_lines(verification))
     lines.extend(["---", "",
@@ -282,6 +314,29 @@ def html_document(result, verification=None):
         threshold_line = _threshold_line(gate)
         if threshold_line:
             parts.append("<p>%s</p>" % html.escape(threshold_line))
+    per_case = result.get("per_case") or {}
+    if per_case:
+        case_ids = sorted({case for by_case in per_case.values() for case in by_case})
+        parts.append("<h2>Each case on its own</h2>")
+        parts.append("<p>The pooled verdict is one number over every case. This is the same gates "
+                     "run on each case alone, so a cohort that is half passing cannot read as a "
+                     "pass.</p>")
+        parts.append("<table><tr><th>Gate</th>" + "".join(
+            "<th>%s</th>" % html.escape(case_id) for case_id in case_ids) + "</tr>")
+        for gate_id in sorted(per_case):
+            cells = []
+            for case_id in case_ids:
+                colour, label, _decided = verdict({"status": per_case[gate_id].get(case_id)})
+                cells.append('<td class="%s">%s</td>' % (colour, html.escape(label)))
+            parts.append("<tr><td>%s</td>%s</tr>" % (html.escape(gate_id), "".join(cells)))
+        parts.append("</table>")
+        split = result.get("disagreements") or {}
+        if split:
+            parts.append("<p>The cases disagree on %d gate(s): %s. The pooled verdict is not the "
+                         "cohort's answer for those gates.</p>" % (
+                             len(split), html.escape("; ".join(sorted(split)))))
+        else:
+            parts.append("<p>Every gate reached the same verdict in every case.</p>")
     parts.append("<h2>Acquisition</h2>")
     acquisition = result.get("acquisition")
     if not acquisition:

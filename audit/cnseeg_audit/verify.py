@@ -167,6 +167,13 @@ def compare(recorded, recomputed):
         if key in recomputed_cfg and not _same(recorded_cfg[key], recomputed_cfg[key]):
             drift.append({"field": "config.%s" % key, "recorded": recorded_cfg[key],
                           "recomputed": recomputed_cfg[key]})
+    for gate_id, by_case in sorted((recorded.get("per_case") or {}).items()):
+        fresh_by_case = (recomputed.get("per_case") or {}).get(gate_id) or {}
+        for case_id in sorted(by_case):
+            if by_case[case_id] != fresh_by_case.get(case_id):
+                drift.append({"field": "per_case.%s.%s" % (gate_id, case_id),
+                              "recorded": by_case[case_id],
+                              "recomputed": fresh_by_case.get(case_id)})
     recorded_gates = recorded.get("gates") or {}
     recomputed_gates = recomputed.get("gates") or {}
     for gate_id in sorted(recorded_gates):

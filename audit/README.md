@@ -147,6 +147,21 @@ column (`ce`, `concentration`, `cp`). The table it writes is the one `run` reads
   longer than that. By default a gap is interpolated across, which is why the
   command says the column is interpolated.
 
+### A cohort's verdict, and each case's
+
+When a run holds more than one case, the report carries a second table: the same
+gates run on each case alone. A pooled verdict is one number over every case, so a
+cohort that is half passing would otherwise read as a pass.
+
+When the cases disagree on a gate, the report says so, names the gate and the counts
+of each verdict, and states that the pooled verdict is not the cohort's answer for
+that gate. It does not vote, and it does not pick a winner: a majority of cases
+passing is not a pre-specified rule, so the harness reports the split rather than
+resolving it.
+
+`verify` compares the per-case block too, so a case status edited after the run shows
+up as drift.
+
 ### A cohort of recordings
 
     cnseeg-audit epochs --cohort cohort.json --out epochs.csv
