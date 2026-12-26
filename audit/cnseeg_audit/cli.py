@@ -7,7 +7,7 @@ import sys
 import uuid
 from pathlib import Path
 
-from . import __version__, gates, manifest, models, publish, report, runschema, synthetic, vv40, verify
+from . import __version__, bundle, gates, manifest, models, publish, report, runschema, synthetic, vv40, verify
 
 
 def build_parser():
@@ -56,6 +56,13 @@ def build_parser():
     verify_cmd.add_argument("--inputs-dir", default=None,
                             help="where the run's input files are now, if they moved")
     verify_cmd.add_argument("--json", action="store_true", help="print the comparison as JSON")
+
+    bundle_cmd = sub.add_parser("bundle", help="write one deterministic archive a reviewer can check")
+    bundle_cmd.add_argument("--run-dir", required=True, help="a directory holding gates.json")
+    bundle_cmd.add_argument("--out", default=None, help="where to write the zip")
+    bundle_cmd.add_argument("--include-inputs", action="store_true",
+                            help="put the input files in the archive so a reviewer can re-execute")
+    bundle_cmd.add_argument("--json", action="store_true", help="print the result as JSON")
 
     example = sub.add_parser("example", help="write a worked customer dataset: an epoch table and two prediction exports")
     example.add_argument("--out", default="examples/customer", help="directory to write into")
@@ -220,6 +227,22 @@ def _run(args):
     return 0 if clean else 1
 
 
+def _bundle(args):
+    try:
+        result = bundle.build_bundle(args.run_dir, args.out, include_inputs=args.include_inputs)
+    except runschema.RunSchemaError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(result, indent=2, sort_keys=True))
+    else:
+        print("cnseeg-audit bundle: %d files, sha256 %s" % (len(result["entries"]), result["sha256"]))
+        print("  %s" % result["path"])
+        print("  reviewer can re-execute the gates: %s" % ("yes" if result["self_verifiable"] else "no, no inputs included"))
+        print("  the run reproduced when bundled: %s" % ("yes" if result["reproduced"] else "no"))
+    return 0
+
+
 def _verify(args):
     try:
         report = verify.verify_run(args.run_dir, inputs_dir=args.inputs_dir)
@@ -269,6 +292,8 @@ def main(argv=None):
         else:
             print("cnseeg-audit %s" % __version__)
         return 0
+    if args.command == "bundle":
+        return _bundle(args)
     if args.command == "verify":
         return _verify(args)
     if args.command == "render":

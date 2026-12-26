@@ -94,6 +94,28 @@ Agreement proves determinism in this environment, not portability and not
 correctness. Identical bugs agree with themselves. The printed environment line
 says which harness and Python did the re-execution.
 
+## Handing a run to a reviewer
+
+    cnseeg-audit bundle --run-dir runs/audit [--include-inputs] [--out evidence.zip]
+
+One archive: the run, its manifest, the credibility matrix, both reports, the
+result of re-executing it, and a README that says how to check the lot. The same
+run bundles to the same bytes, so a buyer and a reviewer compare one hash instead
+of a folder.
+
+- `--include-inputs` puts the input files under `inputs/`, and then a reviewer can
+  unzip the archive anywhere and run `cnseeg-audit verify --run-dir .` with no
+  access to the seller's machine. Without it the README says plainly that the
+  gates cannot be re-executed from the archive.
+- The README lists every member with its size and sha256, and says what the bundle
+  cannot show: that the thresholds were fair, that the data means what the
+  customer says, or that the gates are the right gates.
+- `gates.json` and `manifest.json` travel byte for byte and can show the
+  operator's directory layout; the README says so, and every derived file has
+  paths reduced to file names.
+- A run directory holding a refused render (`*.stale`) is not bundled: an archive
+  carrying a page the harness itself withdrew is worse than no archive.
+
 ### What makes a run current
 
 A run is a document with a version, not a bag of numbers.
