@@ -41,7 +41,7 @@ def test_a_run_with_an_undecided_gate_does_not_exit_zero(tmp_path):
     out = example(tmp_path, 3)
     proc = run(tmp_path, out)
     assert proc.returncode == 4, proc.stdout + proc.stderr
-    assert "not a pass" in proc.stdout
+    assert "run state: undecided (exit 4)" in proc.stdout
     summary = json.loads((tmp_path / "run" / "gates.json").read_text())["summary"]
     assert summary["failed"] == 0
     assert summary["indeterminate"] >= 1
@@ -76,3 +76,14 @@ def test_an_internal_error_does_not_read_as_a_failed_model(tmp_path, monkeypatch
     captured = capsys.readouterr()
     assert "not judged: internal error" in captured.err
     assert "RuntimeError" in captured.err
+
+
+def test_the_three_places_agree_about_the_run(tmp_path):
+    for cases, expected in ((6, "passed"), (3, "undecided")):
+        out = example(tmp_path, cases)
+        name = "run-%d" % cases
+        proc = run(tmp_path, out, name)
+        summary = json.loads((tmp_path / name / "gates.json").read_text())["summary"]
+        assert summary["state"] == expected
+        assert summary["exit_code"] == proc.returncode
+        assert "run state: %s (exit %d)" % (expected, proc.returncode) in proc.stdout

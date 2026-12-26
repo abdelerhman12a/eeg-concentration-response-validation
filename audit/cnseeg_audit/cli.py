@@ -270,6 +270,25 @@ EXIT_INDETERMINATE = 4
 EXIT_INTERNAL = 70
 
 
+def run_state(result, rejected=0):
+    """The one statement of what this run is, from which every output is derived.
+
+    The exit code, the summary block and the terminal line used to be built separately, so a run
+    could describe itself three ways. This is the only place that decides.
+    """
+    if result.get("verdict_withheld"):
+        return "withheld", EXIT_WITHHELD
+    if result["cases"] == 0:
+        return "refused", EXIT_REFUSED
+    if rejected:
+        return "failed", EXIT_FAIL
+    if result["summary"]["failed"]:
+        return "failed", EXIT_FAIL
+    if result["summary"].get("indeterminate"):
+        return "undecided", EXIT_INDETERMINATE
+    return "passed", EXIT_PASS
+
+
 def exit_code_for(result):
     """The exit status a run's own numbers justify."""
     if result.get("verdict_withheld"):
@@ -387,6 +406,9 @@ def _run(args):
     runschema.withhold_for_clock(result, acquisition,
                                  asserted=getattr(args, "clock_uncertainty", None),
                                  sweep=sweep_report)
+    state, code = run_state(result, rejected)
+    result["summary"]["state"] = state
+    result["summary"]["exit_code"] = code
     extra = {"rejected_cases": rejected}
     paths = report.write_all(result, matrix, None, out)
     built = manifest.build(run_id, sys.argv, config, inputs=inputs, outputs=list(paths.values()),
@@ -409,20 +431,11 @@ def _run(args):
             print("  %-20s %s" % (gate_id, gate["status"].upper()))
         if result.get("verdict_withheld"):
             print("  verdict withheld: %s" % result["verdict_withheld"]["reason"])
+        print("  run state: %s (exit %d)" % (result["summary"]["state"],
+                                             result["summary"]["exit_code"]))
         print("written to %s" % out)
-    if result.get("verdict_withheld"):
-        return EXIT_WITHHELD
-    if result["cases"] == 0:
-        # Nothing was judged: the table itself was refused. A buyer's CI has to be able to tell
-        # this from a model that ran and failed a gate, so it gets its own code.
-        if not args.json:
-            print("not judged: input refused")
-        return EXIT_REFUSED
-    if rejected:
-        return EXIT_FAIL
-    code = exit_code_for(result)
-    if code == EXIT_INDETERMINATE and not args.json:
-        print("  %d gate(s) not decided: this run is not a pass" % result["summary"]["indeterminate"])
+    if code == EXIT_REFUSED and not args.json:
+        print("not judged: input refused")
     return code
 
 
