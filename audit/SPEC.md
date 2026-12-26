@@ -66,3 +66,13 @@ signal, aggregated across the arm. The benchmark label is therefore the same
 quantity the estimator computes, evaluated where no noise exists; a separate
 test verifies the generator against an independent regression, so the label is
 not merely the estimator agreeing with itself.
+
+**An arm's name is its design setting, not its expected value.** The arm called
+0.51 mixes a drug component and a nuisance component at a 0.51 weight; the share
+of the raw swing that the estimand then measures on that mix is a different
+number, and for this generator it is about 0.85. Both are reported: the design
+setting is what was generated, the reference value is what the estimand should
+return. Reading 0.85 as a 1.7x recovery error would be reading the wrong
+quantity, and a report that printed only the design setting would hide the
+difference. Recovery is therefore always asserted against the reference value,
+never against the design setting.

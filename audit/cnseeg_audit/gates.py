@@ -9,6 +9,7 @@ from __future__ import annotations
 import numpy as np
 
 from .models import NullModel
+from .synthetic import arm_reference
 from .metrics import artifact_mask, attributable_share, lag, maintenance_mask, signed_change, swing
 
 DEFAULTS = {
@@ -189,7 +190,8 @@ def gate_positive_control(benchmark, cfg):
         rows = _rows(cases, NullModel(), cfg)
         arms[str(share)] = {
             "recovered_share": _median(rows, "share"),
-            "true_share": float(np.median([c["true_share"] for c in cases])),
+            "reference_share": arm_reference(cases),
+            "design_share": float(share),
             "cases": len(rows),
         }
     floor = arms.get("0.0", {}).get("recovered_share", float("nan"))
@@ -198,7 +200,7 @@ def gate_positive_control(benchmark, cfg):
         recovered = arm["recovered_share"]
         arm["detected"] = bool(np.isfinite(recovered) and np.isfinite(floor) and recovered > floor + margin)
         if float(share) > 0:
-            arm["error"] = recovered - arm["true_share"]
+            arm["error"] = recovered - arm["reference_share"]
     positives = [(float(s), a) for s, a in arms.items() if float(s) > 0]
     detected = [s for s, a in positives if a["detected"]]
     errors = [abs(a["error"]) for _, a in positives if np.isfinite(a.get("error", float("nan")))]

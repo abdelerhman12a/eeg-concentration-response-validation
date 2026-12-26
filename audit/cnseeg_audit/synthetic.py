@@ -85,6 +85,7 @@ def generate_case(rng, share, epochs=400, artifact_rate=0.02):
         "awake": awake,
         "artifact": artifact,
         "true_share": float(attributable_share(ce, raw)),
+        "design_share": float(share),
         "share_setting": float(share),
     }
 
@@ -98,6 +99,15 @@ def generate_arm(seed=42, share=0.51, n_cases=4, epochs=200, prefix="syn"):
         case["case_id"] = "%s-%03d" % (prefix, i)
         cases.append(case)
     return cases
+
+
+def arm_reference(cases):
+    """The value the estimator should return for an arm: the estimand on the
+    noise-free signal, aggregated across the arm. Never the design setting."""
+    values = [c["true_share"] for c in cases if c.get("true_share") is not None]
+    if not values:
+        return float("nan")
+    return float(np.median(values))
 
 
 def generate_benchmark(seed=42, n_cases=4, epochs=200, arms=ARMS):
