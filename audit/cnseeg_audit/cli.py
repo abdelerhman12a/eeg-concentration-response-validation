@@ -727,6 +727,12 @@ def _verify(args):
             print("  threshold %-18s origin %-8s value %s" % (
                 row["gate"], row["origin"], row["value"]))
         print("  limits: %s" % report["limits"])
+        runtime = report.get("runtime") or {}
+        if runtime.get("differs"):
+            print("  environment differs: " + "; ".join(
+                "%s recorded %s, this is %s" % (key, old, new)
+                for key, (old, new) in runtime["differs"].items())
+                + " - a number that moved may be this, not the data")
         print("  the run itself: %s (exit %s)" % (report.get("state"),
                                                   report.get("exit_code")))
     if not report["reproduced"]:

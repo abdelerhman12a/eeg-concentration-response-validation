@@ -51,3 +51,25 @@ def test_a_failing_run_does_not_verify_green(tmp_path):
     assert proc.returncode == 1, proc.stdout + proc.stderr
     summary = json.loads((run_dir / "gates.json").read_text())["summary"]
     assert summary["state"] == "failed"
+
+
+def test_a_run_records_the_interpreter_and_the_numeric_stack(tmp_path):
+    run_dir, ran = make_run(tmp_path, 6)
+    result = json.loads((run_dir / "gates.json").read_text())
+    assert result["runtime"]["python"]
+    assert result["runtime"]["numpy"]
+
+
+def test_verify_names_an_environment_difference_without_refusing(tmp_path):
+    # Gemini's and Claude's round 47 point: when numpy differs, a moved number is the stack, not
+    # the data, and verify has to say so rather than let it read as tampering.
+    run_dir, ran = make_run(tmp_path, 6)
+    path = run_dir / "gates.json"
+    result = json.loads(path.read_text())
+    result["runtime"]["numpy"] = "0.0.0-other"
+    path.write_text(json.dumps(result, indent=2))
+    proc = cli("verify", "--run-dir", str(run_dir))
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "environment differs" in proc.stdout
+    assert "numpy recorded 0.0.0-other" in proc.stdout
+    assert "not the data" in proc.stdout

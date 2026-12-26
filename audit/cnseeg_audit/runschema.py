@@ -171,6 +171,23 @@ def code_fingerprint(package_dir=None):
     return {"sha256": digest.hexdigest(), "files": len(files)}
 
 
+def runtime_fingerprint():
+    """The interpreter and the numerical stack a run was made with.
+
+    The code hash says which code ran; it says nothing about the numpy underneath it. When those
+    differ, a re-run can drift on a leaf and read as altered results rather than a different
+    environment, so the run records both and verify names any difference.
+    """
+    import platform
+    versions = {"python": platform.python_version()}
+    try:
+        import numpy as _np
+        versions["numpy"] = _np.__version__
+    except Exception:  # pragma: no cover - numpy is a hard dependency, but never fail a run here
+        versions["numpy"] = None
+    return versions
+
+
 def annotate(result, customer_threshold=False, inputs=None, harness_version=None,
              acquisition=None):
     """Stamp a fresh run: schema version, harness version, per-gate reason and origin."""
@@ -188,6 +205,8 @@ def annotate(result, customer_threshold=False, inputs=None, harness_version=None
     result["schema_version"] = SCHEMA_VERSION
     if "code" not in result:
         result["code"] = code_fingerprint()
+    if "runtime" not in result:
+        result["runtime"] = runtime_fingerprint()
     if harness_version is not None:
         result["harness_version"] = harness_version
     if inputs is not None:

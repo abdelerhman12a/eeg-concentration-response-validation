@@ -254,9 +254,16 @@ def verify_run(run_dir, root=None, inputs_dir=None):
     # what is checked is the raw files behind it, above.
     fresh["acquisition"] = result.get("acquisition")
     drift = compare(result, fresh)
+    recorded_runtime = result.get("runtime") or {}
+    current_runtime = runschema.runtime_fingerprint()
+    runtime_differs = {key: (recorded_runtime.get(key), current_runtime.get(key))
+                       for key in current_runtime
+                       if recorded_runtime.get(key) != current_runtime.get(key)}
     summary = result.get("summary") or {}
     return {
         "reproduced": not drift,
+        "runtime": {"recorded": recorded_runtime, "current": current_runtime,
+                    "differs": runtime_differs},
         "state": summary.get("state"),
         "exit_code": summary.get("exit_code"),
         "drift": drift,
