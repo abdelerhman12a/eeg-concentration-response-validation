@@ -11,3 +11,4 @@ version: `git checkout step-042` returns the tree to exactly that step.
 | 004 | SPEC.md fixing the estimand, the epoch-table contract and every tolerance; schema validator that rejects a bad table with a reason | `pytest tests/test_schema.py` (8 passed) |
 | 005 | Generator exposes the noise-free signal and its components; an independent regression on concentration verifies the label (null R2 p95 < 0.05 over 200 seeds) | `pytest tests/test_label.py` (4 passed) |
 | 006 | Model adapters: Emax, linear, null, lagged and a wrapper for a customer's own Python function, with shape validation | `pytest tests/test_models.py` (7 passed) |
+| 007 | Amplitude/sign and attributable-share gates over the benchmark, each stating its question, its numbers and its threshold; both use a signed top-minus-bottom concentration change, because a p95-p5 swing can never be negative and would let a sign-flipped model pass | `pytest tests/test_gates.py` (9 passed) |

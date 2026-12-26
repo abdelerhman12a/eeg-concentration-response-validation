@@ -19,6 +19,25 @@ def swing(x):
     return float(hi - lo)
 
 
+def signed_change(x, ce, n=5):
+    """Mean of `x` in the top concentration bin minus the bottom bin.
+
+    Signed on purpose: a p95-minus-p5 swing is a magnitude and can never be
+    negative, so a sign-flipped model would pass a gate that compared swings.
+    """
+    x = np.asarray(x, dtype=float)
+    ce = np.asarray(ce, dtype=float)
+    if ce.size < n * 2:
+        return float("nan")
+    edges = np.quantile(ce, np.linspace(0.0, 1.0, n + 1))
+    edges[-1] += 1e-9
+    low = (ce >= edges[0]) & (ce < edges[1])
+    high = (ce >= edges[-2]) & (ce < edges[-1])
+    if not np.any(low) or not np.any(high):
+        return float("nan")
+    return float(np.mean(x[high]) - np.mean(x[low]))
+
+
 def maintenance_mask(ce, threshold=0.002):
     """Epochs in the maintenance regime: |dCe/dt| below `threshold` ug/mL per 5 s."""
     ce = np.asarray(ce, dtype=float)
