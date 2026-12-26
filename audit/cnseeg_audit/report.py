@@ -41,12 +41,13 @@ def markdown(result, matrix, manifest=None):
         lines.append("**Verdict withheld: %s.** %s" % (
             withheld["reason"].replace("_", " ").upper(), withheld["statement"]))
         lines.append("")
-        lines.append("Clock uncertainty %.3gs; per shift: %s." % (
-            withheld.get("clock_uncertainty_seconds") or 0,
-            ", ".join("%s moved %d, uncovered %d" % (shift, data["epochs_moved"],
-                                                     data["uncovered_epochs"])
-                      for shift, data in (withheld.get("shifts") or {}).items()) or "not recorded"))
-        lines.append("")
+        if withheld.get("shifts"):
+            lines.append("Clock uncertainty %.3gs; per shift: %s." % (
+                withheld.get("clock_uncertainty_seconds") or 0,
+                ", ".join("%s moved %d, uncovered %d" % (shift, data["epochs_moved"],
+                                                         data["uncovered_epochs"])
+                          for shift, data in withheld["shifts"].items())))
+            lines.append("")
     lines.append("Cases submitted: %d, scored: %d, rejected: %d. Gates passed: %d of %d." % (
         counts.get("submitted", result.get("cases", 0)), result.get("cases", 0),
         counts.get("rejected", 0), result["summary"]["passed"], result["summary"]["gates"]))

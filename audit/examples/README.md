@@ -17,7 +17,7 @@ That writes the files a customer hands over:
 Audit the model:
 
 ```bash
-cnseeg-audit run --data examples/customer/epochs.csv --predictions examples/customer/predictions.csv --out runs/customer --provenance customer --threshold 0.02
+cnseeg-audit run --data examples/customer/epochs.csv --predictions examples/customer/predictions.csv --out runs/customer --provenance customer --threshold 0.02 --clock-uncertainty 0
 ```
 
 Expected: three cases submitted, three scored, no rejections, every gate PASS, exit 0,
@@ -26,7 +26,7 @@ and five artefacts in `runs/customer/`.
 The same data with the inverted model:
 
 ```bash
-cnseeg-audit run --data examples/customer/epochs.csv --predictions examples/customer/predictions_inverted.csv --out runs/inverted --provenance customer --threshold 0.02
+cnseeg-audit run --data examples/customer/epochs.csv --predictions examples/customer/predictions_inverted.csv --out runs/inverted --provenance customer --threshold 0.02 --clock-uncertainty 0
 ```
 
 Expected: `amplitude_sign` fails, the run exits non-zero, and the report says FAIL in

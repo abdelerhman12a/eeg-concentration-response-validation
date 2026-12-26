@@ -30,7 +30,7 @@ def write_inputs(tmp_path, n_cases=2, epochs=400, break_case=None):
 
 
 def run_cli(*args):
-    return subprocess.run([sys.executable, "-m", "cnseeg_audit.cli", "run", *args],
+    return subprocess.run([sys.executable, "-m", "cnseeg_audit.cli", "run", "--clock-uncertainty", "0", *args],
                           cwd=str(ROOT), capture_output=True, text=True)
 
 

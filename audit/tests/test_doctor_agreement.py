@@ -104,7 +104,7 @@ def test_the_doctor_and_the_run_agree_on_every_kind(kind, tmp_path):
         if table.returncode != 0:
             run = table
         else:
-            run = cli("run", "--data", epochs, "--predictions", inputs["predictions"],
+            run = cli("run", "--clock-uncertainty", "0", "--data", epochs, "--predictions", inputs["predictions"],
                       "--out", tmp_path / "out" / "run")
             produced = (tmp_path / "out" / "run" / "gates.json").exists()
     else:

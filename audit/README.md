@@ -39,6 +39,34 @@ it did not measure.
     report.html               one self-contained file, no external request
     manifest.json             sha256 of every input and output, argv, code commit
 
+## The clock, and why a run must state it
+
+The recording's clock and the pump's clock are two different clocks. A dosing record
+shifted by a minute still covers the recording, still interpolates cleanly, and still
+produces a believable concentration-response curve, with every epoch attached to the
+wrong concentration. Nothing downstream can notice, because every number looks valid.
+
+So `run` will not report a verdict on a clock assumption the customer never made:
+
+    cnseeg-audit epochs --file recording.edf --channel "EEG Fpz-Cz" \
+        --dosing dosing.csv --out epochs.csv --clock-uncertainty 30
+    cnseeg-audit run --data epochs.csv --predictions predictions.csv \
+        --context epochs.csv.context.json --out runs/audit --clock-uncertainty 30
+
+- `--clock-uncertainty S` states how far the two clocks may have disagreed. The epoch
+  table records what that offset would move: how many epochs would change their
+  concentration, and how many the shifted record would no longer cover.
+- If that matters, the run withholds its verdict: the report opens with the reason, the
+  uncertainty and the per-shift counts, says the gate outcomes below are what the
+  harness measured and not a verdict, and the command exits 3.
+- A run that says nothing about the clock is withheld too. Silence is not zero.
+- `--clock-uncertainty 0` is a statement like any other: the customer is asserting the
+  clocks are exact, and the run records that as their assertion, not as a measurement.
+- `cnseeg-audit sweep --clock-uncertainty S` answers the wider question: it rebuilds the
+  table at each offset and re-runs every gate. A shift that changes no gate costs
+  nothing; a shift that changes one, or that the record no longer covers, means no
+  single alignment of the clocks can carry a verdict.
+
 ## Rendering a finished run
 
     cnseeg-audit render --run-dir runs/audit

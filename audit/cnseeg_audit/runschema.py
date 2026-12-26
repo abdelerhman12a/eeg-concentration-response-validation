@@ -93,6 +93,38 @@ def withhold_for_timing(result, acquisition):
     return True
 
 
+CLOCK_UNSTATED = (
+    "No clock uncertainty was stated for this run. The recording's clock and the pump's "
+    "clock are not the same clock, and the harness will not report a concentration-response "
+    "verdict on an assumption the customer never made. State the uncertainty (0 is a "
+    "statement too, that the clocks are exact) and run again."
+)
+
+
+def withhold_for_clock(result, acquisition, asserted=None):
+    """Withhold when the clock question is either answered badly or not answered.
+
+    Silence is not zero: a run that says nothing about the clocks has assumed they agreed,
+    and that assumption is the whole question. An explicit zero is different - the customer
+    has asserted the clocks are exact, and the assertion is recorded as theirs.
+    """
+    timing = (acquisition or {}).get("timing") or {}
+    if timing.get("sensitive"):
+        return withhold_for_timing(result, acquisition)
+    stated = timing.get("clock_uncertainty_seconds")
+    if asserted is None and stated is None:
+        result["verdict_withheld"] = {
+            "reason": "clock_unstated",
+            "statement": CLOCK_UNSTATED,
+        }
+        return True
+    result["clock_uncertainty"] = {
+        "seconds": asserted if asserted is not None else stated,
+        "source": "asserted by the caller" if asserted is not None else "measured by epochs",
+    }
+    return False
+
+
 def annotate(result, customer_threshold=False, inputs=None, harness_version=None,
              acquisition=None):
     """Stamp a fresh run: schema version, harness version, per-gate reason and origin."""

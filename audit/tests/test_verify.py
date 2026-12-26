@@ -99,7 +99,8 @@ def test_an_input_that_moved_with_the_run_is_found_again(tmp_path):
     subprocess.run([sys.executable, "-m", "cnseeg_audit.cli", "example", "--out", str(example)],
                    check=True, capture_output=True)
     run = work / "run"
-    subprocess.run([sys.executable, "-m", "cnseeg_audit.cli", "run", "--data", str(example / "epochs.csv"),
+    subprocess.run([sys.executable, "-m", "cnseeg_audit.cli", "run", "--clock-uncertainty", "0",
+                    "--data", str(example / "epochs.csv"),
                     "--predictions", str(example / "predictions.csv"), "--out", str(run)],
                    check=True, capture_output=True)
 

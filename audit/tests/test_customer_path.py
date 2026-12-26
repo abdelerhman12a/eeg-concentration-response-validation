@@ -83,7 +83,7 @@ def test_the_customer_path_holds_together(tmp_path):
     predictions.write_text("\n".join([lines[0]] + list(reversed(lines[1:]))) + "\n")
 
     run = tmp_path / "run"
-    proc = cli("run", "--data", epochs, "--predictions", predictions, "--context", context,
+    proc = cli("run", "--clock-uncertainty", "0", "--data", epochs, "--predictions", predictions, "--context", context,
                "--out", run, expect=None)
     # The run's own verdict may fail on data this simple; what matters here is the chain.
     assert proc.returncode in (0, 1), proc.stderr
@@ -145,7 +145,7 @@ def test_a_changed_recording_under_a_finished_run_is_caught(tmp_path):
     predictions.write_text("\n".join(lines) + "\n")
 
     run = tmp_path / "run"
-    cli("run", "--data", epochs, "--predictions", predictions, "--context", context,
+    cli("run", "--clock-uncertainty", "0", "--data", epochs, "--predictions", predictions, "--context", context,
         "--out", run, expect=None)
     cli("verify", "--run-dir", run)
 

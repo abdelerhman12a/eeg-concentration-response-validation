@@ -6,6 +6,7 @@ if a clock offset the harness was told about would have moved the concentrations
 gates were measured against.
 """
 import csv
+import json
 import math
 import struct
 import subprocess
@@ -57,7 +58,7 @@ def build(tmp_path, uncertainty=None):
 
 def test_a_clock_sensitive_table_withholds_the_verdict(tmp_path):
     table, context, predictions = build(tmp_path, uncertainty=30)
-    proc = cli("run", "--data", table, "--predictions", predictions, "--context", context,
+    proc = cli("run", "--clock-uncertainty", "0", "--data", table, "--predictions", predictions, "--context", context,
                "--out", tmp_path / "out")
     assert proc.returncode == 3, proc.stderr
     report = (tmp_path / "out" / "report.md").read_text()
@@ -66,12 +67,27 @@ def test_a_clock_sensitive_table_withholds_the_verdict(tmp_path):
     assert "verdict withheld: clock_sensitive" in proc.stdout
 
 
-def test_a_table_with_no_declared_uncertainty_is_not_withheld(tmp_path):
+def test_a_silent_clock_withholds_the_verdict(tmp_path):
+    """Silence is not zero. Omitting the flag must not be the way around the withholding."""
     table, context, predictions = build(tmp_path, uncertainty=None)
+    assert json.loads(context.read_text())["timing"] == {"stated": False}
     proc = cli("run", "--data", table, "--predictions", predictions, "--context", context,
                "--out", tmp_path / "out")
+    assert proc.returncode == 3, proc.stdout + proc.stderr
+    report = (tmp_path / "out" / "report.md").read_text()
+    assert "Verdict withheld" in report
+    assert "CLOCK UNSTATED" in report
+
+
+def test_an_explicit_zero_is_a_statement_and_allows_a_verdict(tmp_path):
+    """Zero is the customer asserting the clocks are exact, recorded as theirs."""
+    table, context, predictions = build(tmp_path, uncertainty=None)
+    proc = cli("run", "--clock-uncertainty", "0", "--data", table, "--predictions", predictions,
+               "--context", context, "--out", tmp_path / "out")
     assert proc.returncode in (0, 1), proc.stderr
     assert "Verdict withheld" not in (tmp_path / "out" / "report.md").read_text()
+    gates = json.loads((tmp_path / "out" / "gates.json").read_text())
+    assert gates["clock_uncertainty"] == {"seconds": 0.0, "source": "asserted by the caller"}
 
 
 def test_a_run_where_every_gate_passes_is_still_withheld(tmp_path):
