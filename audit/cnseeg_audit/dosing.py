@@ -167,7 +167,8 @@ def acquisition_context(data, band=None, relative=False, epoch_seconds=None, sou
     signal = next((row for row in header["signals"] if row["label"] == data["channel"]), {})
     return {
         "channel": data["channel"],
-        "unit": data["physical_dimension"],
+        "unit": ("uV" if data.get("converted_from") else data["physical_dimension"]),
+        "converted_from": data.get("converted_from"),
         "microvolts_per_unit": unit_scale(data["physical_dimension"]),
         "sampling_rate_hz": data["sampling_rate_hz"],
         "prefilter": signal.get("prefilter") or "not stated",

@@ -121,6 +121,8 @@ def build_parser():
     epochs_cmd.add_argument("--max-gap-seconds", type=float, default=None,
                             help="refuse to interpolate across a dosing gap longer than this; "
                                  "by default a gap is interpolated across and the table says so")
+    epochs_cmd.add_argument("--microvolts", action="store_true",
+                            help="convert a channel given in mV or V to microvolts before measuring")
     epochs_cmd.add_argument("--band", default=None,
                             help="measure this band instead of broadband amplitude (%s)"
                                  % ", ".join(sorted(spectral.BANDS)))
@@ -329,7 +331,7 @@ def _epochs(args):
         print("give --file, --channel and --dosing, or --cohort", file=sys.stderr)
         return 2
     try:
-        data = edf.read_channel(args.file, args.channel)
+        data = edf.read_channel(args.file, args.channel, microvolts=args.microvolts)
         points = dosing.read_dosing(args.dosing)
         rows = dosing.build_epochs(
             data["samples"], data["sampling_rate_hz"], points, args.epoch_seconds,

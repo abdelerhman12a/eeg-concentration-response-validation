@@ -172,8 +172,14 @@ def unit_scale(unit):
     return UNIT_TO_MICROVOLTS.get((unit or "").strip().lower())
 
 
-def read_channel(path, channel):
-    """Physical values of one channel, in file order, with the header's own scaling."""
+def read_channel(path, channel, microvolts=False):
+    """Physical values of one channel, in file order, with the header's own scaling.
+
+    With microvolts=True the values are converted to microvolts when the header's unit is
+    a voltage, so two recordings of the same signal written in uV and mV give the same
+    numbers. A reader that accepted both units without converting would report a band
+    power 10^6 times larger from one of them and look entirely plausible doing it.
+    """
     header = read_header(path)
     match = None
     for signal in header["signals"]:
@@ -207,8 +213,19 @@ def read_channel(path, channel):
             count = match["samples_per_record"]
             values = struct.unpack("<%dh" % count, block[offset * INT16:(offset + count) * INT16])
             samples.extend(match["physical_min"] + (value - match["digital_min"]) * gain for value in values)
+    converted_from = None
+    if microvolts:
+        scale = unit_scale(match["physical_dimension"])
+        if scale is None:
+            raise EdfError(
+                "channel %r is in %r, which is not a voltage this build can convert to "
+                "microvolts" % (match["label"], match["physical_dimension"] or "no unit"))
+        if scale != 1.0:
+            samples = [value * scale for value in samples]
+            converted_from = match["physical_dimension"]
     return {
         "channel": match["label"],
+        "converted_from": converted_from,
         "physical_dimension": match["physical_dimension"],
         "sampling_rate_hz": match["samples_per_record"] / header["record_duration_seconds"],
         "samples": samples,

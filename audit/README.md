@@ -131,6 +131,12 @@ concentration-response gates need a concentration at every epoch. Without a dosi
 record the command says the gates cannot run on this file, and the JSON sets
 `gates_runnable: false` and `concentration: null`.
 
+`epochs --microvolts` converts a channel given in mV or V to microvolts before measuring,
+so the same signal written in either unit gives the same band power. A reader that
+accepted both units without converting would report a number a million times too large
+from one of them and look entirely plausible doing it. A channel whose unit is not a
+voltage is refused rather than converted.
+
 Units are reported, not assumed: a channel in mV says that one mV is 1000
 microvolts, because band power read as microvolts when it is millivolts is a 60 dB
 error no gate would catch.

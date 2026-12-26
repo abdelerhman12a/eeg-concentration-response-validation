@@ -109,3 +109,52 @@ def test_gamma_is_refused_on_a_channel_sampled_at_64_hz():
     with pytest.raises(spectral.SpectralError) as exc:
         spectral.band_series(sine(10.0, 64.0, 10.0), 64.0, 4.0, "gamma")
     assert "Nyquist" in str(exc.value)
+
+
+def _edf_file(path, unit, phys, fs=100.0, seconds=20.0, freq=10.0):
+    """A one-channel EDF whose physical range is set to the unit asked for."""
+    import struct
+    values = 20.0 * np.sin(2 * np.pi * freq * np.arange(0, seconds, 1.0 / fs))
+    if unit == "mV":
+        values = values / 1000.0
+    per_record = len(values)
+
+    def pad(text, width):
+        return text.encode("latin-1")[:width].ljust(width, b" ")
+
+    header = (pad("0", 8) + pad("X X X X", 80) + pad("start", 80) + pad("01.01.26", 8)
+              + pad("00.00.00", 8) + pad("512", 8) + pad("", 44) + pad("1", 8)
+              + pad(str(per_record / fs), 8) + pad("1", 4))
+    block = (pad("EEG Fpz-Cz", 16) + pad("AgAg", 80) + pad(unit, 8)
+             + pad(str(phys[0]), 8) + pad(str(phys[1]), 8)
+             + pad("-32768", 8) + pad("32767", 8) + pad("", 80)
+             + pad(str(per_record), 8) + pad("", 32))
+    gain = (phys[1] - phys[0]) / (32767 + 32768)
+    digital = [max(-32768, min(32767, int(round(value / gain)))) for value in values]
+    with open(path, "wb") as handle:
+        handle.write(header + block + struct.pack("<%dh" % per_record, *digital))
+    return path
+
+
+def test_a_millivolt_recording_measures_the_same_as_a_microvolt_one():
+    """The same signal written in uV and in mV must give the same band power in uV^2."""
+    from cnseeg_audit import edf
+
+    path_uv = _edf_file("/tmp/_uv.edf", unit="uV", phys=(-100.0, 100.0))
+    path_mv = _edf_file("/tmp/_mv.edf", unit="mV", phys=(-0.1, 0.1))
+    uv = edf.read_channel(path_uv, "EEG Fpz-Cz", microvolts=True)
+    mv = edf.read_channel(path_mv, "EEG Fpz-Cz", microvolts=True)
+    assert mv["converted_from"] == "mV"
+    power_uv = spectral.spectrum(uv["samples"], uv["sampling_rate_hz"])["absolute"]["alpha"]
+    power_mv = spectral.spectrum(mv["samples"], mv["sampling_rate_hz"])["absolute"]["alpha"]
+    assert power_uv == pytest.approx(power_mv, rel=1e-9)
+    raw_mv = edf.read_channel(path_mv, "EEG Fpz-Cz")["samples"]
+    assert max(raw_mv) < 1.0  # unconverted, the same signal is a thousand times smaller
+
+
+def test_a_channel_whose_unit_is_not_a_voltage_is_refused_when_conversion_is_asked():
+    from cnseeg_audit import edf
+    path = _edf_file("/tmp/_odd.edf", unit="bananas", phys=(-100.0, 100.0))
+    with pytest.raises(edf.EdfError) as exc:
+        edf.read_channel(path, "EEG Fpz-Cz", microvolts=True)
+    assert "not a voltage" in str(exc.value)
