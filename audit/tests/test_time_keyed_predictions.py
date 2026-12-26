@@ -102,7 +102,7 @@ def test_the_command_refuses_an_export_with_a_gap(tmp_path):
     proc = subprocess.run([sys.executable, "-m", "cnseeg_audit.cli", "run", "--data", str(table),
                            "--predictions", str(path), "--out", str(tmp_path / "run")],
                           capture_output=True, text=True)
-    assert proc.returncode == 1
+    assert proc.returncode == 2
     assert "every case was rejected" in proc.stderr
     assert "no prediction within" in proc.stderr
 
@@ -147,5 +147,5 @@ def test_a_refused_export_writes_no_run(tmp_path):
     proc = subprocess.run([sys.executable, "-m", "cnseeg_audit.cli", "run", "--data", str(table),
                            "--predictions", str(path), "--out", str(out)],
                           capture_output=True, text=True)
-    assert proc.returncode == 1
+    assert proc.returncode == 2
     assert not (out / "gates.json").exists()

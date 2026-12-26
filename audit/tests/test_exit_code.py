@@ -87,3 +87,26 @@ def test_the_three_places_agree_about_the_run(tmp_path):
         assert summary["state"] == expected
         assert summary["exit_code"] == proc.returncode
         assert "run state: %s (exit %d)" % (expected, proc.returncode) in proc.stdout
+
+
+def test_a_refused_rerun_does_not_leave_yesterdays_pass(tmp_path):
+    """Claude's round 43 point: a refusal used to return before touching the output directory."""
+    out = example(tmp_path, 6)
+    run_dir = tmp_path / "same"
+    good = cli("run", "--clock-uncertainty", "0", "--data", str(out / "epochs.csv"),
+               "--predictions", str(out / "predictions.csv"), "--out", str(run_dir),
+               "--provenance", "customer", "--threshold", "0.02")
+    assert good.returncode == 0
+    assert (run_dir / "gates.json").exists()
+
+    broken = tmp_path / "broken.csv"
+    broken.write_text("case_id,t,observed\nA,1,2\n")
+    refused = cli("run", "--clock-uncertainty", "0", "--data", str(broken), "--amplitude", "6",
+                  "--out", str(run_dir), "--provenance", "customer")
+    assert refused.returncode == 2
+    assert "still holds" in refused.stderr
+    marker = json.loads((run_dir / "refused.json").read_text())
+    assert marker["state"] == "refused"
+    assert marker["exit_code"] == 2
+    assert "gates.json" in marker["stale_artefacts"]
+    assert "do not describe this input" in marker["statement"]

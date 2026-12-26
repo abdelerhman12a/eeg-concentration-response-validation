@@ -301,6 +301,33 @@ def exit_code_for(result):
     return EXIT_PASS
 
 
+REFUSAL_MARKER = "refused.json"
+RUN_ARTEFACTS = ("gates.json", "credibility_matrix.json", "report.md", "report.html",
+                 "manifest.json")
+
+
+def _record_refusal(out, reason, data=None):
+    """Say, in the output directory, that this run was refused and what is still sitting there.
+
+    A refused table used to return before the output directory was touched, so a directory that
+    held a passing run from yesterday still held it, with nothing to say the new input never
+    reached a gate. The next person to open that folder reads yesterday's pass as today's.
+    """
+    path = Path(out)
+    if not path.is_dir():
+        return []
+    stale = sorted(p.name for p in path.iterdir() if p.name in RUN_ARTEFACTS)
+    payload = {"state": "refused", "exit_code": EXIT_REFUSED, "reason": reason,
+               "data": str(data) if data else None, "stale_artefacts": stale,
+               "statement": ("this run was refused before any gate ran; the artefacts named here "
+                             "are from an earlier run and do not describe this input")}
+    try:
+        (path / REFUSAL_MARKER).write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+    except OSError:
+        return stale
+    return stale
+
+
 def _run(args):
     from . import adapters, schema
 
@@ -328,7 +355,11 @@ def _run(args):
         # tells them the software broke, when what happened is that their file said
         # something the harness will not guess at.
         print(str(exc), file=sys.stderr)
-        return 2
+        stale = _record_refusal(args.out, str(exc), args.data)
+        if stale:
+            print("not judged: input refused; %s still holds %s from an earlier run"
+                  % (args.out, ", ".join(stale)), file=sys.stderr)
+        return EXIT_REFUSED
     submitted = len(cases)
     if args.predictions:
         # A time column means the export is keyed by time, so it is matched by time.
@@ -343,7 +374,11 @@ def _run(args):
                     args.predictions, tolerance=args.time_tolerance)
             except ValueError as exc:
                 print(str(exc), file=sys.stderr)
-                return 2
+                stale = _record_refusal(args.out, str(exc), args.predictions)
+                if stale:
+                    print("not judged: input refused; %s still holds %s from an earlier run"
+                          % (args.out, ", ".join(stale)), file=sys.stderr)
+                return EXIT_REFUSED
             print("note: %s is keyed by time, so predictions are matched to epochs by timestamp "
                   "within %gs, not by row order" % (args.predictions, model.tolerance))
         else:
@@ -367,8 +402,14 @@ def _run(args):
         else:
             accepted.append(case)
     if not accepted:
-        raise SystemExit("every case was rejected:\n- " + "\n- ".join(
-            "%s: %s" % (r["case_id"], "; ".join(r["problems"])) for r in rejected))
+        reason = "every case was rejected:\n- " + "\n- ".join(
+            "%s: %s" % (r["case_id"], "; ".join(r["problems"])) for r in rejected)
+        print(reason, file=sys.stderr)
+        stale = _record_refusal(args.out, reason, args.data)
+        if stale:
+            print("not judged: input refused; %s still holds %s from an earlier run"
+                  % (args.out, ", ".join(stale)), file=sys.stderr)
+        return EXIT_REFUSED
 
     if isinstance(model, adapters.TimeKeyedPredictionModel):
         residual = model.describe()["max_alignment_residual_seconds"]
