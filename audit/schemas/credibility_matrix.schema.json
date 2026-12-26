@@ -1,0 +1,47 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "cnseeg-audit credibility matrix",
+  "type": "object",
+  "required": ["framework", "regulatory_status", "factors", "coverage", "boundary", "evidence_gaps"],
+  "properties": {
+    "framework": {"type": "string"},
+    "regulatory_status": {"type": "string", "enum": ["not_a_regulatory_submission"]},
+    "factors": {
+      "type": "object",
+      "required": ["code_verification", "verification", "validation", "uncertainty", "applicability"],
+      "additionalProperties": {
+        "type": "object",
+        "required": ["label", "vv40_reference", "question", "assessment_status", "evidence", "gates_passed", "gates_total"],
+        "properties": {
+          "label": {"type": "string"},
+          "vv40_reference": {"type": "string"},
+          "question": {"type": "string"},
+          "assessment_status": {"type": "string", "enum": ["assessed", "not_assessed"]},
+          "activity_rigor": {"type": ["integer", "null"], "minimum": 0},
+          "evidence": {"type": "array", "items": {
+            "type": "object",
+            "required": ["gate", "gate_outcome", "activity_rigor"],
+            "properties": {
+              "gate": {"type": "string"},
+              "gate_outcome": {"type": "string", "enum": ["pass", "fail", "indeterminate"]},
+              "activity_rigor": {"type": "integer", "minimum": 0}
+            }
+          }},
+          "gates_passed": {"type": "integer", "minimum": 0},
+          "gates_total": {"type": "integer", "minimum": 0}
+        }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "required": ["achieved", "ceiling", "note"],
+      "properties": {
+        "achieved": {"type": "integer", "minimum": 0},
+        "ceiling": {"type": "integer", "minimum": 0},
+        "note": {"type": "string"}
+      }
+    },
+    "boundary": {"type": "object", "required": ["statements"], "properties": {"statements": {"type": "array", "items": {"type": "string"}}}},
+    "evidence_gaps": {"type": "array", "items": {"type": "object", "required": ["gap", "why"]}}
+  }
+}

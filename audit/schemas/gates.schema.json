@@ -1,0 +1,46 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "cnseeg-audit result set",
+  "type": "object",
+  "required": ["model", "config", "synthetic_only", "cases", "counts", "gates", "summary"],
+  "additionalProperties": true,
+  "properties": {
+    "model": {"type": "object", "required": ["name", "kind"]},
+    "config": {"type": "object"},
+    "synthetic_only": {"type": "boolean"},
+    "cases": {"type": "integer", "minimum": 0},
+    "counts": {
+      "type": "object",
+      "required": ["submitted", "scored", "rejected"],
+      "properties": {
+        "submitted": {"type": "integer", "minimum": 0},
+        "scored": {"type": "integer", "minimum": 0},
+        "rejected": {"type": "integer", "minimum": 0}
+      }
+    },
+    "gates": {
+      "type": "object",
+      "required": ["amplitude_sign", "attributable_share", "mask_sensitivity", "lag_sensitivity", "awake_baseline"],
+      "additionalProperties": {
+        "type": "object",
+        "required": ["id", "question", "status", "metrics", "threshold"],
+        "properties": {
+          "id": {"type": "string"},
+          "question": {"type": "string"},
+          "status": {"type": "string", "enum": ["pass", "fail", "indeterminate"]},
+          "metrics": {"type": "object"},
+          "threshold": {"type": "object"}
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": ["gates", "passed", "failed"],
+      "properties": {
+        "gates": {"type": "integer", "minimum": 0},
+        "passed": {"type": "integer", "minimum": 0},
+        "failed": {"type": "integer", "minimum": 0}
+      }
+    }
+  }
+}
