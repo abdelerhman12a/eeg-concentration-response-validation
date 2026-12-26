@@ -4,8 +4,10 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import uuid
+from pathlib import Path
 
-from . import __version__
+from . import __version__, gates, manifest, models, report, synthetic, vv40
 
 
 def build_parser():
@@ -19,7 +21,46 @@ def build_parser():
     version = sub.add_parser("version", help="print the harness version")
     version.add_argument("--json", action="store_true", help="emit JSON")
 
+    demo = sub.add_parser("demo", help="run every gate on the synthetic benchmark and write a report")
+    demo.add_argument("--out", default="runs/demo", help="output directory")
+    demo.add_argument("--seed", type=int, default=42, help="benchmark seed")
+    demo.add_argument("--cases", type=int, default=6, help="cases per arm")
+    demo.add_argument("--epochs", type=int, default=400, help="epochs per case")
+    demo.add_argument("--amplitude", type=float, default=6.0,
+                      help="amplitude of the model under audit (a sign flip is a useful negative control)")
+    demo.add_argument("--json", action="store_true", help="print the result set as JSON")
+
     return parser
+
+
+def _demo(args):
+    benchmark = synthetic.generate_benchmark(seed=args.seed, n_cases=args.cases, epochs=args.epochs)
+    cases = benchmark[synthetic.ARMS[0]]
+    model = models.EmaxModel(ec50=1.8, hill=2.5, amp=args.amplitude)
+    result = gates.run_all(cases, model, benchmark=benchmark)
+    matrix = vv40.build_matrix(result)
+
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    run_id = "demo-%s" % uuid.uuid4().hex[:12]
+    config = {"seed": args.seed, "cases": args.cases, "epochs": args.epochs,
+              "amplitude": args.amplitude, "arms": list(synthetic.ARMS)}
+
+    paths = report.write_all(result, matrix, None, out)
+    built = manifest.build(run_id, sys.argv, config, inputs=[], outputs=list(paths.values()), root=Path.cwd())
+    paths = report.write_all(result, matrix, built, out)
+    built = manifest.build(run_id, sys.argv, config, inputs=[], outputs=list(paths.values()), root=Path.cwd())
+    manifest.write(built, out / "manifest.json")
+    paths["manifest"] = str(out / "manifest.json")
+
+    if args.json:
+        print(json.dumps({"run_id": run_id, "summary": result["summary"], "paths": paths}, indent=2))
+    else:
+        print("cnseeg-audit demo: %d of %d gates passed" % (result["summary"]["passed"], result["summary"]["gates"]))
+        for gate_id, gate in result["gates"].items():
+            print("  %-20s %s" % (gate_id, gate["status"].upper()))
+        print("written to %s" % out)
+    return 0 if result["summary"]["failed"] == 0 else 1
 
 
 def main(argv=None):
@@ -31,6 +72,8 @@ def main(argv=None):
         else:
             print("cnseeg-audit %s" % __version__)
         return 0
+    if args.command == "demo":
+        return _demo(args)
     parser.print_help()
     return 0
 
