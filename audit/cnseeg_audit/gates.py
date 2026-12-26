@@ -43,7 +43,7 @@ def _rows(cases, model, cfg, threshold=None, k=None):
         ce, y = case["ce"][mask], case["observed"][mask]
         if ce.size < cfg["min_epochs"]:
             continue
-        pred = model.predict(ce)
+        pred = model.predict(ce, case_id=case["case_id"], index=np.flatnonzero(mask))
         obs = swing(y)
         obs_change = signed_change(y, ce)
         pred_change = signed_change(pred, ce)

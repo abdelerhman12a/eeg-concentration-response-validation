@@ -16,7 +16,7 @@ class Model:
     name = "model"
     kind = "builtin"
 
-    def predict(self, ce):
+    def predict(self, ce, case_id=None, index=None):
         raise NotImplementedError
 
     def describe(self):
@@ -30,7 +30,7 @@ class EmaxModel(Model):
         self.ec50, self.hill, self.amp, self.offset = ec50, hill, amp, offset
         self.name = name or "emax(%.2f, %.2f)" % (ec50, hill)
 
-    def predict(self, ce):
+    def predict(self, ce, case_id=None, index=None):
         return self.amp * emax(ce, self.ec50, self.hill) + self.offset
 
     def describe(self):
@@ -46,7 +46,7 @@ class LinearModel(Model):
         self.slope, self.offset = slope, offset
         self.name = name or "linear(%.3f)" % slope
 
-    def predict(self, ce):
+    def predict(self, ce, case_id=None, index=None):
         return self.slope * np.asarray(ce, dtype=float) + self.offset
 
 
@@ -56,7 +56,7 @@ class NullModel(Model):
     def __init__(self):
         self.name = "null"
 
-    def predict(self, ce):
+    def predict(self, ce, case_id=None, index=None):
         return np.zeros_like(np.asarray(ce, dtype=float))
 
 
@@ -69,7 +69,7 @@ class LaggedModel(Model):
         self.inner, self.tau = inner, tau_epochs
         self.name = "%s+lag%d" % (inner.name, tau_epochs)
 
-    def predict(self, ce):
+    def predict(self, ce, case_id=None, index=None):
         from .metrics import lag
 
         return self.inner.predict(lag(ce, self.tau))
@@ -83,7 +83,7 @@ class CallableModel(Model):
     def __init__(self, fn, name="customer-callable"):
         self.fn, self.name = fn, name
 
-    def predict(self, ce):
+    def predict(self, ce, case_id=None, index=None):
         out = np.asarray(self.fn(np.asarray(ce, dtype=float)), dtype=float)
         if out.shape != np.shape(ce):
             raise ValueError("model returned shape %s for input shape %s" % (out.shape, np.shape(ce)))
