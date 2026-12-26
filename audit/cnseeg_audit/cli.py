@@ -7,7 +7,7 @@ import sys
 import uuid
 from pathlib import Path
 
-from . import __version__, gates, manifest, models, publish, report, runschema, synthetic, vv40
+from . import __version__, gates, manifest, models, publish, report, runschema, synthetic, vv40, verify
 
 
 def build_parser():
@@ -50,6 +50,12 @@ def build_parser():
     render.add_argument("--no-verify-inputs", dest="verify_inputs", action="store_false",
                         help="skip re-hashing the files the run recorded")
     render.add_argument("--json", action="store_true", help="print the written paths as JSON")
+
+    verify_cmd = sub.add_parser("verify", help="re-execute a run and compare it to what it recorded")
+    verify_cmd.add_argument("--run-dir", required=True, help="a directory holding gates.json")
+    verify_cmd.add_argument("--inputs-dir", default=None,
+                            help="where the run's input files are now, if they moved")
+    verify_cmd.add_argument("--json", action="store_true", help="print the comparison as JSON")
 
     example = sub.add_parser("example", help="write a worked customer dataset: an epoch table and two prediction exports")
     example.add_argument("--out", default="examples/customer", help="directory to write into")
@@ -214,6 +220,32 @@ def _run(args):
     return 0 if clean else 1
 
 
+def _verify(args):
+    try:
+        report = verify.verify_run(args.run_dir, inputs_dir=args.inputs_dir)
+    except runschema.RunSchemaError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(report, indent=2, sort_keys=True, default=str))
+    else:
+        if report["reproduced"]:
+            print("cnseeg-audit verify: reproduced every recorded number and verdict")
+        else:
+            print("cnseeg-audit verify: %d fields do not reproduce" % len(report["drift"]))
+            for item in report["drift"]:
+                print("  %s: recorded %r, recomputed %r" % (
+                    item["field"], item["recorded"], item["recomputed"]))
+        print("  inputs: %s" % report["inputs"])
+        print("  environment: harness %s, python %s" % (
+            report["environment"]["harness_version"], report["environment"]["python"]))
+        for row in report["thresholds"]:
+            print("  threshold %-18s origin %-8s value %s" % (
+                row["gate"], row["origin"], row["value"]))
+        print("  limits: %s" % report["limits"])
+    return 0 if report["reproduced"] else 1
+
+
 def _render(args):
     paths = publish.render_run(args.run_dir, args.out_dir, verify=args.verify_inputs)
     tally = paths["tally"]
@@ -237,6 +269,8 @@ def main(argv=None):
         else:
             print("cnseeg-audit %s" % __version__)
         return 0
+    if args.command == "verify":
+        return _verify(args)
     if args.command == "render":
         return _render(args)
     if args.command == "example":

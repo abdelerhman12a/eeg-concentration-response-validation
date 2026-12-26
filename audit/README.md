@@ -65,6 +65,35 @@ The document says only what the run established:
 The command exits 1 when any gate is unassessed, so a pipeline can gate on it.
 It never overwrites a document it did not write: pass `--out-dir` to keep both.
 
+## Verifying a run someone else produced
+
+    cnseeg-audit verify --run-dir runs/audit [--inputs-dir where-the-files-are-now]
+
+Re-executes the gates from the inputs and arguments the run recorded, and
+compares every recorded number and verdict against the recomputed one. Exit 0
+when it reproduces; exit 1 with the exact JSON path, the recorded value and the
+recomputed value when it does not.
+
+What it checks, and what it will not:
+
+- Every numeric metric and every verdict, by path. A field it does not compare
+  is a field nobody checks, so the test suite mutates each leaf in turn and
+  requires the drift to be named.
+- The input hashes the run recorded, so a run that no longer describes the data
+  on disk is refused before any arithmetic happens. If the reviewer moved the
+  files, `--inputs-dir` says where they are.
+- That the run cannot loosen the rules it is checked by: only the customer's own
+  maintenance threshold travels with a run. Any other non-default setting a run
+  records is ignored, reported, and shows up as drift.
+- It prints each threshold, its value and its origin, because verify cannot show
+  a threshold was fair and a reader has to be able to judge that.
+- It does not compute a margin to the threshold, and says so: thresholds are
+  recorded as comparisons, not as numbers with a direction.
+
+Agreement proves determinism in this environment, not portability and not
+correctness. Identical bugs agree with themselves. The printed environment line
+says which harness and Python did the re-execution.
+
 ### What makes a run current
 
 A run is a document with a version, not a bag of numbers.
