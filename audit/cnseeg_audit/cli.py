@@ -37,7 +37,7 @@ def _demo(args):
     benchmark = synthetic.generate_benchmark(seed=args.seed, n_cases=args.cases, epochs=args.epochs)
     cases = benchmark[synthetic.ARMS[0]]
     model = models.EmaxModel(ec50=1.8, hill=2.5, amp=args.amplitude)
-    result = gates.run_all(cases, model, benchmark=benchmark)
+    result = gates.run_all(cases, model, benchmark=benchmark, synthetic_only=True)
     matrix = vv40.build_matrix(result)
 
     out = Path(args.out)

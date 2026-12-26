@@ -46,6 +46,11 @@ Properties the definition is chosen for:
   same epochs can always find structure in noise, which is the failure the gate
   exists to catch.
 
+**Synthetic-only flag.** A result set carries `synthetic_only`. The demo sets it
+true and the matrix then states in its own artefact that real-world validation
+evidence is absent. A customer run must set it false, and the absence of the
+flag is treated as true, because the safe default is to assume no real evidence.
+
 **Emax swing** (used only for the amplitude gate, never for the share): a
 four-parameter Emax fitted on a fixed grid with the amplitude and offset solved
 in closed form, evaluated across the scored concentration range.

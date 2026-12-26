@@ -244,7 +244,7 @@ def gate_awake_baseline(cases, cfg):
     }
 
 
-def run_all(cases, model, benchmark=None, cfg=None):
+def run_all(cases, model, benchmark=None, cfg=None, synthetic_only=True):
     """Run every gate that exists in this version and return the result set."""
     cfg = dict(DEFAULTS, **(cfg or {}))
     rows = _rows(cases, model, cfg)
@@ -261,6 +261,7 @@ def run_all(cases, model, benchmark=None, cfg=None):
     return {
         "model": model.describe(),
         "config": cfg,
+        "synthetic_only": bool(synthetic_only),
         "cases": len(rows),
         "gates": results,
         "summary": {"gates": len(results), "passed": passed,

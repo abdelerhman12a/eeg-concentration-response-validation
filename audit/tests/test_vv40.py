@@ -74,3 +74,23 @@ def test_the_boundary_reports_the_numbers_the_run_measured():
 def test_the_matrix_is_json_serialisable():
     payload = json.dumps(vv40.build_matrix(result()), sort_keys=True)
     assert json.loads(payload)["coverage"]["ceiling"] >= 1
+
+
+def test_a_passing_synthetic_run_cannot_be_read_as_regulatory_evidence():
+    matrix = vv40.build_matrix(result())
+    assert matrix["regulatory_status"] == "not_a_regulatory_submission"
+    assert matrix["factors"]["validation"]["assessment_status"] == "not_assessed"
+    assert matrix["factors"]["applicability"]["assessment_status"] == "not_assessed"
+
+
+def test_the_gaps_name_real_world_validation_as_absent():
+    gaps = [g["gap"] for g in vv40.build_matrix(result())["evidence_gaps"]]
+    assert "real-world validation evidence" in gaps
+    assert any("not assessed" in g for g in gaps)
+    assert any("model-risk" in g for g in gaps)
+
+
+def test_the_gaps_are_stated_even_when_every_gate_passes():
+    matrix = vv40.build_matrix(result())
+    assert all(g["why"] for g in matrix["evidence_gaps"])
+    assert matrix["factors"]["verification"]["gates_passed"] >= 1

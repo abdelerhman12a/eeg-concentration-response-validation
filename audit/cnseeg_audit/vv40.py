@@ -110,9 +110,11 @@ def build_matrix(result, context_of_use=None):
 
     return {
         "framework": "ASME V&V 40-2018 style credibility matrix (engineering evidence map, not a regulatory submission and not a credibility verdict)",
+        "regulatory_status": "not_a_regulatory_submission",
         "model": result.get("model"),
         "cases": result.get("cases"),
         "context_of_use": context_of_use,
+        "evidence_gaps": _gaps(factors, result),
         "factors": factors,
         "coverage": {
             "achieved": coverage,
@@ -121,6 +123,27 @@ def build_matrix(result, context_of_use=None):
         },
         "boundary": _boundary(result),
     }
+
+
+def _gaps(factors, result):
+    """What this run does not establish, stated in the artefact rather than implied."""
+    gaps = []
+    if result.get("synthetic_only", True):
+        gaps.append({
+            "gap": "real-world validation evidence",
+            "why": "every case in this run comes from the synthetic benchmark, so nothing here is evidence about a real recording or a real patient population",
+        })
+    for key, factor in factors.items():
+        if factor["assessment_status"] == "not_assessed":
+            gaps.append({
+                "gap": "%s is not assessed" % factor["label"],
+                "why": factor["not_assessed_reason"],
+            })
+    gaps.append({
+        "gap": "model-risk tier and decision consequence",
+        "why": "V&V 40 ties required rigor to what the model's output is used for, which the harness cannot know from the data alone",
+    })
+    return gaps
 
 
 def _boundary(result):

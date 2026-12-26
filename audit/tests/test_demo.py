@@ -70,3 +70,13 @@ def test_a_sign_flipped_model_fails_and_says_so(tmp_path):
     result = json.loads((out / "gates.json").read_text())
     assert result["gates"]["amplitude_sign"]["status"] == "fail"
     assert "FAIL" in (out / "report.md").read_text()
+
+
+def test_the_demo_marks_itself_synthetic_only(tmp_path):
+    out = tmp_path / "run"
+    run_demo(out)
+    result = json.loads((out / "gates.json").read_text())
+    assert result["synthetic_only"] is True
+    matrix = json.loads((out / "credibility_matrix.json").read_text())
+    gaps = [g["gap"] for g in matrix["evidence_gaps"]]
+    assert "real-world validation evidence" in gaps
