@@ -165,7 +165,7 @@ def build_parser():
     example = sub.add_parser("example", help="write a worked customer dataset: an epoch table and two prediction exports")
     example.add_argument("--out", default="examples/customer", help="directory to write into")
     example.add_argument("--seed", type=int, default=7, help="generator seed")
-    example.add_argument("--cases", type=int, default=3, help="how many cases")
+    example.add_argument("--cases", type=int, default=6, help="how many cases")
     example.add_argument("--epochs", type=int, default=400, help="epochs per case")
 
     return parser
@@ -257,7 +257,27 @@ def _demo(args):
         for gate_id, gate in result["gates"].items():
             print("  %-20s %s" % (gate_id, gate["status"].upper()))
         print("written to %s" % out)
-    return 0 if result["summary"]["failed"] == 0 else 1
+    return exit_code_for(result)
+
+
+# What a finished run exits with. A run whose gates are not all decided is not a pass: a CI job
+# reads the status code, not the reasons, and "no failures" once read as "release".
+EXIT_PASS = 0
+EXIT_FAIL = 1
+EXIT_INDETERMINATE = 4
+EXIT_WITHHELD = 3
+
+
+def exit_code_for(result):
+    """The exit status a run's own numbers justify."""
+    if result.get("verdict_withheld"):
+        return EXIT_WITHHELD
+    summary = result["summary"]
+    if summary["failed"]:
+        return EXIT_FAIL
+    if summary.get("indeterminate"):
+        return EXIT_INDETERMINATE
+    return EXIT_PASS
 
 
 def _run(args):
@@ -388,10 +408,14 @@ def _run(args):
         if result.get("verdict_withheld"):
             print("  verdict withheld: %s" % result["verdict_withheld"]["reason"])
         print("written to %s" % out)
-    clean = result["summary"]["failed"] == 0 and not rejected and result["cases"] > 0
     if result.get("verdict_withheld"):
-        return 3
-    return 0 if clean else 1
+        return EXIT_WITHHELD
+    if rejected or result["cases"] == 0:
+        return EXIT_FAIL
+    code = exit_code_for(result)
+    if code == EXIT_INDETERMINATE and not args.json:
+        print("  %d gate(s) not decided: this run is not a pass" % result["summary"]["indeterminate"])
+    return code
 
 
 def _sweep(args):

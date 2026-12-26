@@ -32,7 +32,7 @@ def test_a_good_set_of_inputs_would_start(tmp_path):
     proc = cli("doctor", "--file", example / "epochs.csv", "--channel", "c1",
                "--dosing", dosing_path, "--json")
     # an epoch table is not an EDF, so this is a refusal with a reason, not a crash
-    assert proc.returncode in (0, 1)
+    assert proc.returncode in (0, 1, 3, 4)
     assert proc.stderr == ""
 
 

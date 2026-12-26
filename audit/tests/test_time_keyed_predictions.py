@@ -89,7 +89,7 @@ def test_the_command_matches_by_time_and_says_so(tmp_path):
     proc = subprocess.run([sys.executable, "-m", "cnseeg_audit.cli", "run", "--data", str(table),
                            "--predictions", str(path), "--out", str(tmp_path / "run")],
                           capture_output=True, text=True)
-    assert proc.returncode in (0, 1), proc.stderr
+    assert proc.returncode in (0, 1, 3, 4), proc.stderr
     assert "matched to epochs by timestamp" in proc.stdout
     assert "no prediction" not in proc.stderr
 

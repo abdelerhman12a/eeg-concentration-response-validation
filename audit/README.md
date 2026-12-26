@@ -62,6 +62,11 @@ So `run` will not report a verdict on a clock assumption the customer never made
 - A run that says nothing about the clock is withheld too. Silence is not zero.
 - `--clock-uncertainty 0` is a statement like any other: the customer is asserting the
   clocks are exact, and the run records that as their assertion, not as a measurement.
+- What the command exits with is what the run's own numbers justify: `0` every gate
+  passed, `1` a gate failed or the input was refused, `3` the verdict is withheld, and
+  `4` the run finished but at least one gate was not decided. A run with an undecided
+  gate is not a pass, and a CI job that reads only the status code must not treat it as
+  one.
 - `cnseeg-audit sweep --clock-uncertainty S` answers the wider question: it rebuilds the
   table at each offset and re-runs every gate. A shift that changes no gate costs
   nothing; a shift that changes one, or that the record no longer covers, means no

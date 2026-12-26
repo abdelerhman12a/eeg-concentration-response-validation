@@ -31,8 +31,9 @@ def test_the_documented_good_run_passes(tmp_path):
               "--out", str(tmp_path / "good"), "--provenance", "customer", "--threshold", "0.02")
     assert run.returncode == 0, run.stdout + run.stderr
     result = json.loads((tmp_path / "good" / "gates.json").read_text())
-    assert result["cases"] == 3
+    assert result["cases"] == 6
     assert result["summary"]["failed"] == 0
+    assert result["summary"]["indeterminate"] == 0
 
 
 def test_the_documented_inverted_run_fails(tmp_path):
@@ -53,7 +54,7 @@ def test_the_default_threshold_still_scores_this_400_epoch_example(tmp_path):
     run = cli("run", "--clock-uncertainty", "0", "--data", str(out / "epochs.csv"), "--predictions", str(out / "predictions.csv"),
               "--out", str(tmp_path / "default"), "--provenance", "customer")
     result = json.loads((tmp_path / "default" / "gates.json").read_text())
-    assert result["cases"] == 3
+    assert result["cases"] == 6
 
 
 def test_the_example_is_marked_synthetic_and_cannot_be_relabelled(tmp_path):

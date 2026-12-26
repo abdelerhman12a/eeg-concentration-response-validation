@@ -1,0 +1,55 @@
+"""A run that decided nothing is not a pass.
+
+Rounds 41: every reviewer landed on the exit code. The report can say "do not use it as a
+release check" in a gate's reason, and a CI job that reads only the status code will still see
+zero. The code now follows the run's own numbers.
+"""
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def cli(*args):
+    return subprocess.run([sys.executable, "-m", "cnseeg_audit.cli", *args],
+                          cwd=str(ROOT), capture_output=True, text=True)
+
+
+def example(tmp_path, cases):
+    out = tmp_path / ("customer-%d" % cases)
+    assert cli("example", "--cases", str(cases), "--out", str(out)).returncode == 0
+    return out
+
+
+def run(tmp_path, out, name="run"):
+    return cli("run", "--clock-uncertainty", "0", "--data", str(out / "epochs.csv"),
+               "--predictions", str(out / "predictions.csv"), "--out", str(tmp_path / name),
+               "--provenance", "customer", "--threshold", "0.02")
+
+
+def test_an_all_pass_run_exits_zero(tmp_path):
+    out = example(tmp_path, 6)
+    proc = run(tmp_path, out)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    summary = json.loads((tmp_path / "run" / "gates.json").read_text())["summary"]
+    assert summary["indeterminate"] == 0
+
+
+def test_a_run_with_an_undecided_gate_does_not_exit_zero(tmp_path):
+    out = example(tmp_path, 3)
+    proc = run(tmp_path, out)
+    assert proc.returncode == 4, proc.stdout + proc.stderr
+    assert "not a pass" in proc.stdout
+    summary = json.loads((tmp_path / "run" / "gates.json").read_text())["summary"]
+    assert summary["failed"] == 0
+    assert summary["indeterminate"] >= 1
+
+
+def test_a_failed_gate_exits_one(tmp_path):
+    out = example(tmp_path, 6)
+    proc = cli("run", "--clock-uncertainty", "0", "--data", str(out / "epochs.csv"),
+               "--predictions", str(out / "predictions_inverted.csv"),
+               "--out", str(tmp_path / "bad"), "--provenance", "customer", "--threshold", "0.02")
+    assert proc.returncode == 1, proc.stdout + proc.stderr

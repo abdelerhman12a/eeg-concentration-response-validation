@@ -9,7 +9,7 @@ from cnseeg_audit import models, synthetic
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def write_inputs(tmp_path, n_cases=2, epochs=400, break_case=None):
+def write_inputs(tmp_path, n_cases=6, epochs=400, break_case=None):
     cases = synthetic.generate_arm(seed=11, share=0.51, n_cases=n_cases, epochs=epochs)
     lines = ["case_id,t,ce,observed,artifact"]
     for case in cases:
@@ -41,9 +41,9 @@ def test_the_customer_path_scores_cases_and_writes_artefacts(tmp_path):
                    "--threshold", "0.02", "--provenance", "customer")
     assert proc.returncode == 0, proc.stderr
     result = json.loads((out / "gates.json").read_text())
-    assert result["cases"] == 2
+    assert result["cases"] == 6
     assert result["synthetic_only"] is False
-    assert result["counts"] == {"submitted": 2, "scored": 2, "rejected": 0}
+    assert result["counts"] == {"submitted": 6, "scored": 6, "rejected": 0}
     for name in ("gates.json", "credibility_matrix.json", "report.md", "report.html", "manifest.json"):
         assert (out / name).exists(), name
 
@@ -91,7 +91,7 @@ def test_a_builtin_model_can_be_audited_instead(tmp_path):
     out = tmp_path / "audit"
     proc = run_cli("--data", str(data), "--amplitude", "6", "--out", str(out), "--threshold", "0.02")
     assert proc.returncode == 0, proc.stderr
-    assert json.loads((out / "gates.json").read_text())["cases"] == 2
+    assert json.loads((out / "gates.json").read_text())["cases"] == 6
 
 
 def test_provenance_is_declared_never_inferred(tmp_path):

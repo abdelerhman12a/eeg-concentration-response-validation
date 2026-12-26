@@ -20,8 +20,13 @@ Audit the model:
 cnseeg-audit run --data examples/customer/epochs.csv --predictions examples/customer/predictions.csv --out runs/customer --provenance customer --threshold 0.02 --clock-uncertainty 0
 ```
 
-Expected: three cases submitted, three scored, no rejections, every gate PASS, exit 0,
+Expected: six cases submitted, six scored, no rejections, every gate PASS, exit 0,
 and five artefacts in `runs/customer/`.
+
+Six is the smallest default that gives every gate a verdict. Run the same example with
+`--cases 3` and the two gates that lean on a resampling interval report INDETERMINATE,
+because three units is a count whose coverage the harness measured and did not find
+supporting a 95% interval; that run exits 4, not 0.
 
 The same data with the inverted model:
 

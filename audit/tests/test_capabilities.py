@@ -66,7 +66,7 @@ def test_the_manifest_matches_a_live_run(tmp_path):
     proc = subprocess.run([sys.executable, "-m", "cnseeg_audit.cli", "demo",
                            "--out", str(tmp_path / "run")],
                           capture_output=True, text=True, cwd=str(ROOT))
-    assert proc.returncode in (0, 1), proc.stderr
+    assert proc.returncode in (0, 1, 3, 4), proc.stderr
     written = json.loads((tmp_path / "run" / "gates.json").read_text())
     caps = manifest()
     assert caps["run_schema_written"] == written["schema_version"]

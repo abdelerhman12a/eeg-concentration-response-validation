@@ -569,7 +569,9 @@ def run_all(cases, model, benchmark=None, cfg=None, synthetic_only=True, with_pe
         "counts": {"submitted": len(cases), "scored": len(rows), "rejected": len(cases) - len(rows)},
         "gates": results,
         "summary": {"gates": len(results), "passed": passed,
-                    "failed": sum(1 for r in results.values() if r["status"] == "fail")},
+                    "failed": sum(1 for r in results.values() if r["status"] == "fail"),
+                    "indeterminate": sum(1 for r in results.values()
+                                         if r["status"] == "indeterminate")},
     }
     if with_per_case and len(cases) > 1:
         result["per_case"] = per_case(cases, model, cfg=cfg, benchmark=benchmark)
