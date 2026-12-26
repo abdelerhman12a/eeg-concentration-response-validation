@@ -8,7 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent
 STEPS = ROOT / "audit" / "STEPS.md"
 ROW = re.compile(r"^\|\s*(\d{3})\s*\|")
 
@@ -74,6 +74,39 @@ def main():
                             % (too_high, available))
         print("  %d steps, %d tags, suite collects %d tests, highest claim %d"
               % (len(row_numbers), len(tag_numbers), available, max(claimed or [0])))
+
+    # A shallow clone has no history to check tags against, and a check that silently
+    # passes there is worse than no check.
+    shallow = subprocess.run(["git", "rev-parse", "--is-shallow-repository"], cwd=str(ROOT),
+                             capture_output=True, text=True)
+    if shallow.stdout.strip() == "true":
+        failures.append("this is a shallow clone, so tag-to-commit checks cannot be trusted; "
+                        "fetch the full history")
+
+    # Two tags on one commit means two steps that are one change.
+    seen_commits = {}
+    for name in tags():
+        commit = subprocess.run(["git", "rev-list", "-n", "1", name], cwd=str(ROOT),
+                                capture_output=True, text=True).stdout.strip()
+        seen_commits.setdefault(commit, []).append(name)
+    for commit, names in sorted(seen_commits.items()):
+        if len(names) > 1:
+            failures.append("tags %s all point at commit %s" % (", ".join(names), commit[:8]))
+
+    # The row a tag claims has to exist in that tag's own commit, as its last row.
+    for name in tags():
+        number = int(name.split("-")[1])
+        shown = subprocess.run(["git", "show", "%s:audit/STEPS.md" % name], cwd=str(ROOT),
+                               capture_output=True, text=True)
+        if shown.returncode != 0:
+            failures.append("%s has no audit/STEPS.md in its commit" % name)
+            continue
+        numbers = [int(m.group(1)) for m in
+                   (ROW.match(line) for line in shown.stdout.splitlines()) if m]
+        if not numbers:
+            failures.append("%s's commit has no rows in STEPS.md" % name)
+        elif max(numbers) != number:
+            failures.append("%s's commit ends at row %03d, not %03d" % (name, max(numbers), number))
 
     for failure in failures:
         print("  FAIL: %s" % failure)
