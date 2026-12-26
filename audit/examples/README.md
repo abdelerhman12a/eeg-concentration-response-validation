@@ -2,32 +2,39 @@
 
 Three commands, no data, no account, no network. This is the whole product.
 
-    pip install -e .
-    cnseeg-audit example --out examples/customer
+```bash
+pip install -e .
+cnseeg-audit example --out examples/customer
+```
 
 That writes the files a customer hands over:
 
     epochs.csv                 one row per epoch: case_id, t, ce, observed, artifact
     predictions.csv            their model's output, one row per epoch: case_id, prediction
     predictions_inverted.csv   the same model with its sign flipped
+    SYNTHETIC.json             a marker saying the harness generated all of it
 
 Audit the model:
 
-    cnseeg-audit run --data examples/customer/epochs.csv \
-                     --predictions examples/customer/predictions.csv \
-                     --out runs/customer --provenance customer --threshold 0.02
+```bash
+cnseeg-audit run --data examples/customer/epochs.csv --predictions examples/customer/predictions.csv --out runs/customer --provenance customer --threshold 0.02
+```
 
 Expected: three cases submitted, three scored, no rejections, every gate PASS, exit 0,
 and five artefacts in `runs/customer/`.
 
 The same data with the inverted model:
 
-    cnseeg-audit run --data examples/customer/epochs.csv \
-                     --predictions examples/customer/predictions_inverted.csv \
-                     --out runs/inverted --provenance customer --threshold 0.02
+```bash
+cnseeg-audit run --data examples/customer/epochs.csv --predictions examples/customer/predictions_inverted.csv --out runs/inverted --provenance customer --threshold 0.02
+```
 
 Expected: `amplitude_sign` fails, the run exits non-zero, and the report says FAIL in
 words rather than only in a JSON field.
+
+`tests/test_readme_commands.py` reads the fenced blocks above, rewrites only the
+paths, and runs them as written, so this page cannot drift from what the software
+does.
 
 ## What this example does and does not show
 
