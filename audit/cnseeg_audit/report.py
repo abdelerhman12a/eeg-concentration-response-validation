@@ -92,7 +92,7 @@ def markdown(result, matrix, manifest=None):
     if matrix:
         lines.append("## Credibility matrix")
         lines.append("")
-        lines.append(matrix["framework"])
+        lines.append("**%s.** %s" % (matrix.get("headline", ""), matrix["framework"]))
         lines.append("")
         lines.append("| Factor | Assessment | Activity rigor | Gates passed | Evidence |")
         lines.append("|---|---|---|---|---|")

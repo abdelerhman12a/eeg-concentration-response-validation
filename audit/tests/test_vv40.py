@@ -55,7 +55,11 @@ def test_missing_gates_are_counted_not_invented():
     matrix = vv40.build_matrix(without_positive_control)
     verification = matrix["factors"]["verification"]
     assert verification["gates_total"] == 0
-    assert verification["activity_rigor"] == 0
+    # No evidence means not assessed, not "assessed at rigor zero": a factor the run has
+    # nothing to say about must not appear in the matrix as a graded one.
+    assert verification["activity_rigor"] is None
+    assert verification["assessment_status"] == "not_assessed"
+    assert verification["not_assessed_reason"] == "no evidence in this run traces to this factor"
 
 
 def test_the_matrix_carries_no_credibility_verdict():
@@ -94,3 +98,18 @@ def test_the_gaps_are_stated_even_when_every_gate_passes():
     matrix = vv40.build_matrix(result())
     assert all(g["why"] for g in matrix["evidence_gaps"])
     assert matrix["factors"]["verification"]["gates_passed"] >= 1
+
+
+def test_a_factor_with_no_evidence_is_not_assessed():
+    """Round 34: a cell with nothing behind it reads "not assessed", never a grade."""
+    matrix = vv40.build_matrix(result())
+    code = matrix["factors"]["code_verification"]
+    assert code["evidence"] == []
+    assert code["assessment_status"] == "not_assessed"
+    assert code["not_assessed_reason"] == "no evidence in this run traces to this factor"
+
+
+def test_the_matrix_heads_itself_with_its_own_limits():
+    matrix = vv40.build_matrix(result())
+    assert matrix["headline"] == "credibility not assessed"
+    assert any("not assessed" in gap["gap"] for gap in matrix["evidence_gaps"])

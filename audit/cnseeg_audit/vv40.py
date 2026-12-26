@@ -86,7 +86,11 @@ def build_matrix(result, context_of_use=None):
             })
 
         needs_cou = meta["needs_context_of_use"]
-        assessed = (not needs_cou) or bool(context_of_use)
+        # A factor with no evidence in this run has not been assessed, whatever the factor
+        # is. Code verification is the case that matters: the repository's tests are its
+        # evidence, and they are not part of a customer's run.
+        has_evidence = bool(evidence)
+        assessed = has_evidence and ((not needs_cou) or bool(context_of_use))
         rigor = max([e["activity_rigor"] for e in evidence], default=0) if assessed else 0
         passed = [e for e in evidence if e["gate_outcome"] == "pass"]
 
@@ -95,7 +99,10 @@ def build_matrix(result, context_of_use=None):
             "vv40_reference": meta["vv40_reference"],
             "question": meta["question"],
             "assessment_status": "assessed" if assessed else "not_assessed",
-            "not_assessed_reason": None if assessed else "requires a context of use supplied by the customer",
+            "not_assessed_reason": (None if assessed else
+                                    ("no evidence in this run traces to this factor"
+                                     if not has_evidence else
+                                     "requires a context of use supplied by the customer")),
             "activity_rigor": rigor if assessed else None,
             "activity_note": ACTIVITIES[key] if assessed else None,
             "evidence": evidence,
@@ -108,7 +115,12 @@ def build_matrix(result, context_of_use=None):
     if coverage > ceiling:
         raise ValueError("coverage %d exceeds ceiling %d" % (coverage, ceiling))
 
+    not_assessed = [f["label"] for f in factors.values() if f["assessment_status"] == "not_assessed"]
+    headline = ("credibility not assessed" if not_assessed
+                else "every factor has evidence in this run; this is still coverage, not a "
+                     "credibility verdict")
     return {
+        "headline": headline,
         "framework": "ASME V&V 40-2018 style credibility matrix (engineering evidence map, not a regulatory submission and not a credibility verdict)",
         "regulatory_status": "not_a_regulatory_submission",
         "model": result.get("model"),
