@@ -133,6 +133,16 @@ def build_parser():
                             help="how far the dosing clock may be off; reports what that would move")
     epochs_cmd.add_argument("--json", action="store_true", help="print a summary as JSON")
 
+    sweep_cmd = sub.add_parser("sweep", help="re-run the gates at every clock offset the customer allows")
+    sweep_cmd.add_argument("--file", required=True, help="an EDF or EDF+ file")
+    sweep_cmd.add_argument("--channel", required=True)
+    sweep_cmd.add_argument("--dosing", required=True, help="dosing CSV: time and concentration")
+    sweep_cmd.add_argument("--predictions", required=True, help="a prediction export")
+    sweep_cmd.add_argument("--clock-uncertainty", type=float, required=True, metavar="SECONDS")
+    sweep_cmd.add_argument("--epoch-seconds", type=float, default=4.0)
+    sweep_cmd.add_argument("--band", default=None)
+    sweep_cmd.add_argument("--microvolts", action="store_true")
+    sweep_cmd.add_argument("--json", action="store_true")
     doctor_cmd = sub.add_parser("doctor", help="say what a run would refuse, without writing anything")
     doctor_cmd.add_argument("--out", default=None,
                             help="the path the run would write, to check it could be written")
@@ -366,6 +376,37 @@ def _run(args):
     if result.get("verdict_withheld"):
         return 3
     return 0 if clean else 1
+
+
+def _sweep(args):
+    from . import sweep as sweep_module
+
+    try:
+        report = sweep_module.sweep(args.file, args.channel, args.dosing, args.predictions,
+                                    args.clock_uncertainty, epoch_seconds=args.epoch_seconds,
+                                    band=args.band, microvolts=args.microvolts)
+    except (edf.EdfError, dosing.DosingError, spectral.SpectralError, OSError, ValueError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(report, indent=2, sort_keys=True))
+    else:
+        gate_ids = sorted(report["baseline"] or {})
+        print("cnseeg-audit sweep: clock uncertainty %gs, shifts %s"
+              % (report["clock_uncertainty_seconds"],
+                 ", ".join(sorted(report["shifts"], key=float))))
+        for shift, answer in sorted(report["shifts"].items(), key=lambda item: float(item[0])):
+            if "refused" in answer:
+                print("  %-5s refused: %s" % (shift, answer["refused"]))
+                continue
+            print("  %-5s %s" % (shift, "  ".join("%s=%s" % (gate_id, answer["gates"][gate_id])
+                                                  for gate_id in gate_ids)))
+        if report["sensitive"]:
+            print("  the answer changes at %s: no single alignment of the clocks can carry "
+                  "a verdict" % ", ".join(sorted(report["differing_shifts"], key=float)))
+        else:
+            print("  every shift gives the same answer, so the uncertainty costs nothing here")
+    return 3 if report["sensitive"] else 0
 
 
 def _doctor(args):
@@ -606,6 +647,8 @@ def main(argv=None):
         else:
             print("cnseeg-audit %s" % __version__)
         return 0
+    if args.command == "sweep":
+        return _sweep(args)
     if args.command == "doctor":
         return _doctor(args)
     if args.command == "epochs":
