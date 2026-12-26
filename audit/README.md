@@ -39,6 +39,32 @@ it did not measure.
     report.html               one self-contained file, no external request
     manifest.json             sha256 of every input and output, argv, code commit
 
+## Rendering a finished run
+
+    cnseeg-audit render --run-dir runs/audit
+
+Reads `runs/audit/gates.json` and nothing else, and writes
+`runs/audit/rendered/report.md` and `runs/audit/rendered/report.html`. It runs no
+gate and reads no data, so it is safe to run on a run someone else produced.
+
+The document says only what the run established:
+
+- a gate's colour is the status the gate recorded, never recomputed from the
+  numbers, so a gate whose numbers look fine but failed stays red;
+- a gate with no status, or a status this version does not know, is
+  `NOT ASSESSED` in grey and is never green;
+- there is no run-level pass. The page states how many gates were assessed and
+  how many were not, so a run that assessed two of six cannot read as a pass;
+- numbers print at full precision, because a rounded value can appear to meet a
+  threshold it misses;
+- the case counts (submitted, scored, rejected) sit beside the verdicts, and a
+  synthetic run says so in its first line;
+- the HTML is one file with no external request and nothing unescaped, and the
+  same run renders to the same bytes.
+
+The command exits 1 when any gate is unassessed, so a pipeline can gate on it.
+It never overwrites a document it did not write: pass `--out-dir` to keep both.
+
 ## What it does not claim
 
 - Not a regulatory submission, and not a credibility verdict. The matrix maps

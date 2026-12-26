@@ -7,7 +7,7 @@ import sys
 import uuid
 from pathlib import Path
 
-from . import __version__, gates, manifest, models, report, synthetic, vv40
+from . import __version__, gates, manifest, models, publish, report, synthetic, vv40
 
 
 def build_parser():
@@ -43,6 +43,11 @@ def build_parser():
                      help="what the data is: 'customer' must be declared, it is never inferred from the run path")
     run.add_argument("--out", default="runs/audit", help="output directory")
     run.add_argument("--json", action="store_true", help="print the result set as JSON")
+
+    render = sub.add_parser("render", help="render an existing run directory as Markdown and HTML")
+    render.add_argument("--run-dir", required=True, help="a directory holding gates.json, written by demo or run")
+    render.add_argument("--out-dir", default=None, help="where to write (default: the run directory)")
+    render.add_argument("--json", action="store_true", help="print the written paths as JSON")
 
     example = sub.add_parser("example", help="write a worked customer dataset: an epoch table and two prediction exports")
     example.add_argument("--out", default="examples/customer", help="directory to write into")
@@ -203,6 +208,20 @@ def _run(args):
     return 0 if clean else 1
 
 
+def _render(args):
+    paths = publish.render_run(args.run_dir, args.out_dir)
+    tally = paths["tally"]
+    if args.json:
+        print(json.dumps(paths, indent=2, sort_keys=True))
+    else:
+        print("cnseeg-audit render: %d of %d gates assessed, %d not assessed"
+              % (tally["assessed"], tally["total"], tally["grey"]))
+        print("written to %s and %s" % (paths["markdown"], paths["html"]))
+    # A page with an unassessed gate is a legitimate page; the exit code says
+    # whether every gate was decided, so a pipeline can gate on it.
+    return 0 if tally["grey"] == 0 else 1
+
+
 def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -212,6 +231,8 @@ def main(argv=None):
         else:
             print("cnseeg-audit %s" % __version__)
         return 0
+    if args.command == "render":
+        return _render(args)
     if args.command == "example":
         return _example(args)
     if args.command == "demo":
