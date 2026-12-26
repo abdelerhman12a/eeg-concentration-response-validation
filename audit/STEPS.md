@@ -10,3 +10,4 @@ version: `git checkout step-042` returns the tree to exactly that step.
 | 003 | Signed attributable share (bin means regressed on bin centres) and a concentration-decorrelated nuisance: a null arm now returns -0.00 median instead of a +0.15 floor | `pytest tests/test_null_arm.py` (50 seeds, median < 0.05, p95 < 0.10) |
 | 004 | SPEC.md fixing the estimand, the epoch-table contract and every tolerance; schema validator that rejects a bad table with a reason | `pytest tests/test_schema.py` (8 passed) |
 | 005 | Generator exposes the noise-free signal and its components; an independent regression on concentration verifies the label (null R2 p95 < 0.05 over 200 seeds) | `pytest tests/test_label.py` (4 passed) |
+| 006 | Model adapters: Emax, linear, null, lagged and a wrapper for a customer's own Python function, with shape validation | `pytest tests/test_models.py` (7 passed) |
