@@ -42,6 +42,7 @@ VERDICTS = {
     "indeterminate": ("amber", "INDETERMINATE"),
     "insufficient_data": ("amber", "INSUFFICIENT DATA"),
     "not_assessed": ("grey", "NOT ASSESSED"),
+    "heterogeneous": ("amber", "HETEROGENEOUS"),
 }
 
 SYNTHETIC_NOTE = (
@@ -128,6 +129,11 @@ def headline(result):
     a = attrition(result)
     if t["total"] == 0:
         return "This run produced no gates, so it establishes nothing."
+    heterogeneous = (result.get("cohort") or {}).get("heterogeneous")
+    if heterogeneous:
+        return ("%d of %d gates are heterogeneous: the cases disagree, so there is no cohort "
+                "verdict for them. %d of %d cases scored." % (
+                    heterogeneous, t["total"], a["scored"], a["submitted"]))
     if t["grey"] == 0:
         return ("All %d gates were assessed: %d pass, %d fail, %d indeterminate. "
                 "%d of %d cases scored." % (
@@ -244,9 +250,10 @@ def markdown(result, verification=None):
                   "| scored | %d |" % a["scored"],
                   "| rejected | %d |" % a["rejected"], ""])
     lines.extend(["| Gate | Verdict | Question |", "|---|---|---|"])
+    cohort_verdicts = (result.get("cohort") or {}).get("verdicts") or {}
     for gate_id in gate_order(result):
         gate = result["gates"][gate_id]
-        _colour, label, _decided = verdict(gate)
+        _colour, label, _decided = verdict({"status": cohort_verdicts.get(gate_id, gate.get("status"))})
         lines.append("| %s | %s | %s |" % (gate_id, label, gate.get("question", "")))
     lines.append("")
     for gate_id in gate_order(result):
@@ -290,9 +297,10 @@ def html_document(result, verification=None):
         parts.append("<tr><td>%s</td><td class=\"num\">%d</td></tr>" % (label, a[label]))
     parts.append("</table>")
     parts.append("<table><tr><th>Gate</th><th>Verdict</th><th>Question</th></tr>")
+    cohort_verdicts = (result.get("cohort") or {}).get("verdicts") or {}
     for gate_id in gate_order(result):
         gate = result["gates"][gate_id]
-        colour, label, _decided = verdict(gate)
+        colour, label, _decided = verdict({"status": cohort_verdicts.get(gate_id, gate.get("status"))})
         parts.append('<tr><td>%s</td><td class="%s">%s</td><td>%s</td></tr>' % (
             html.escape(gate_id), colour, html.escape(label), html.escape(str(gate.get("question", "")))))
     parts.append("</table>")

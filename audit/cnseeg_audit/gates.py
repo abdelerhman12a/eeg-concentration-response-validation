@@ -300,6 +300,15 @@ def run_all(cases, model, benchmark=None, cfg=None, synthetic_only=True, with_pe
     if with_per_case and len(cases) > 1:
         result["per_case"] = per_case(cases, model, cfg=cfg, benchmark=benchmark)
         result["disagreements"] = disagreements(result["per_case"])
+        # A gate the cases split on has no cohort verdict: "heterogeneous" is a verdict
+        # in its own right, not a synonym for the pooled one.
+        result["cohort"] = {
+            "verdicts": {gate_id: ("heterogeneous" if gate_id in result["disagreements"]
+                                   else gate.get("status"))
+                         for gate_id, gate in results.items()},
+            "heterogeneous": len(result["disagreements"]),
+        }
+        result["summary"]["heterogeneous"] = len(result["disagreements"])
     from . import __version__, runschema
     runschema.annotate(result,
                        customer_threshold=(cfg["maintenance_threshold"] != DEFAULTS["maintenance_threshold"]),

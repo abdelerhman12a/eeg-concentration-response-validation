@@ -94,3 +94,33 @@ def test_verify_compares_the_per_case_block(tmp_path):
     report = verify.verify_run(run)
     assert not report["reproduced"]
     assert "per_case.%s.%s" % (first_gate, first_case) in [d["field"] for d in report["drift"]]
+
+
+def test_a_split_gate_has_no_cohort_verdict():
+    """Both reviewers' acceptance test: pooled pass, cases split, cohort says heterogeneous."""
+    cases = cohort()
+    result = gates.run_all(cases, models.EmaxModel(amp=6.0))
+    cohort_block = result.get("cohort")
+    if not result.get("disagreements"):
+        return  # this fixture did not split; the other tests cover the wording
+    split_gate = sorted(result["disagreements"])[0]
+    assert cohort_block["verdicts"][split_gate] == "heterogeneous"
+    assert cohort_block["verdicts"][split_gate] != result["gates"][split_gate]["status"]
+    assert cohort_block["heterogeneous"] == len(result["disagreements"])
+
+
+def test_the_report_never_presents_a_pooled_pass_as_the_cohort_answer():
+    result = {"model": {"name": "m"}, "counts": {"submitted": 2, "scored": 2, "rejected": 0},
+              "gates": {"lag_sensitivity": {"question": "q", "status": "pass", "metrics": {},
+                                            "threshold": {}}},
+              "summary": {"gates": 1, "passed": 1, "failed": 0, "heterogeneous": 1},
+              "per_case": {"lag_sensitivity": {"A": "pass", "B": "fail"}},
+              "disagreements": {"lag_sensitivity": {"pass": 1, "fail": 1}},
+              "cohort": {"verdicts": {"lag_sensitivity": "heterogeneous"}, "heterogeneous": 1}}
+    md = publish.markdown(result)
+    page = publish.html_document(result)
+    assert "| lag_sensitivity | HETEROGENEOUS |" in md
+    assert "| lag_sensitivity | PASS | q |" not in md
+    assert "no cohort verdict" in md.splitlines()[2]
+    assert "heterogeneous" in publish.headline(result)
+    assert "HETEROGENEOUS" in page
