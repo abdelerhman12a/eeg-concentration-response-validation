@@ -97,6 +97,21 @@ def gate_amplitude_sign(rows, cfg):
     }
 
 
+# Measured, not assumed: the share of 30 synthetic cohorts at each case count whose
+# resampling interval contained the margin measured on a 60-case cohort. The interval is
+# nominal 95% and does not deliver 95% at small case counts, which the gate says out loud.
+INTERVAL_COVERAGE = {2: 0.53, 3: 0.80, 4: 0.97, 5: 0.97, 6: 0.90, 8: 0.83, 12: 0.87, 20: 0.90}
+
+
+def interval_note(case_count):
+    """What the interval actually covers at this many cases, or that it was not measured."""
+    if case_count in INTERVAL_COVERAGE:
+        return ("a resampling interval over %d case(s); measured coverage at this case count "
+                "is %.0f%%, not the nominal 95%%" % (case_count, 100 * INTERVAL_COVERAGE[case_count]))
+    return ("a resampling interval over %d case(s); coverage at this case count was not "
+            "measured" % case_count)
+
+
 def _bootstrap_bounds(values, draws=2000, alpha=0.05, seed=0):
     """A deterministic interval for the median, from the cases the run actually has.
 
@@ -188,6 +203,7 @@ def gate_attributable_share(rows, cfg, cases=None, model=None):
             "ratio_to_attributable": ratio,
             "concentration_over_time_explained": margin,
             "margin_low": share_low, "margin_high": share_high,
+            "interval_note": interval_note(len(margins)),
         },
         "threshold": {"ratio_band": [lo, hi],
                       "min_concentration_over_time": cfg["share_time_margin"]},
@@ -286,7 +302,8 @@ def gate_lag_sensitivity(cases, model, cfg):
         "metrics": {"share_unlagged": share_base, "share_lagged": share_lag,
                     "share_retained": kept, "lag_epochs": cfg["lag_epochs"],
                     "tracks_observed_over_lagged": margin,
-                    "margin_low": lag_low, "margin_high": lag_high},
+                    "margin_low": lag_low, "margin_high": lag_high,
+                    "interval_note": interval_note(len(margins))},
         "threshold": {"min_share_retained": cfg["lag_share_fraction"],
                       "min_margin_over_lagged": cfg["lag_separation_margin"]},
         "reason": reason,
