@@ -129,6 +129,8 @@ def build_parser():
     epochs_cmd.add_argument("--relative", action="store_true",
                             help="with --band, measure the band's share of total power")
     epochs_cmd.add_argument("--out", required=True, help="where to write the epoch table")
+    epochs_cmd.add_argument("--clock-uncertainty", type=float, default=None, metavar="SECONDS",
+                            help="how far the dosing clock may be off; reports what that would move")
     epochs_cmd.add_argument("--json", action="store_true", help="print a summary as JSON")
 
     doctor_cmd = sub.add_parser("doctor", help="say what a run would refuse, without writing anything")
@@ -388,6 +390,10 @@ def _epochs(args):
     if not (args.file and args.channel and args.dosing):
         print("give --file, --channel and --dosing, or --cohort", file=sys.stderr)
         return 2
+    if getattr(args, "clock_uncertainty", None) is not None and args.cohort:
+        print("--clock-uncertainty needs a single recording and a dosing file; a cohort "
+              "manifest is not supported with it", file=sys.stderr)
+        return 2
     refused = _refuse_unwritable(args.out, inputs=(args.file, args.dosing,
                                                    getattr(args, "predictions", None)))
     if refused:
@@ -402,18 +408,26 @@ def _epochs(args):
     except (edf.EdfError, dosing.DosingError, spectral.SpectralError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
+    timing = None
+    if getattr(args, "clock_uncertainty", None) is not None:
+        try:
+            timing = dosing.timing_sensitivity(rows, points, args.clock_uncertainty)
+        except dosing.DosingError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
     path = dosing.write_table(rows, args.out)
     context_path = Path(str(args.out) + ".context.json")
-    context_path.write_text(json.dumps(
-        dosing.acquisition_context(data, band=args.band, relative=args.relative,
-                                   epoch_seconds=args.epoch_seconds,
-                                   sources=[
-                                       {"role": "recording", "path": str(Path(args.file).resolve()),
-                                        "sha256": runschema.sha256_file(args.file)},
-                                       {"role": "dosing", "path": str(Path(args.dosing).resolve()),
-                                        "sha256": runschema.sha256_file(args.dosing)},
-                                   ]),
-        indent=2, sort_keys=True) + "\n")
+    context = dosing.acquisition_context(data, band=args.band, relative=args.relative,
+                                         epoch_seconds=args.epoch_seconds,
+                                         sources=[
+                                             {"role": "recording", "path": str(Path(args.file).resolve()),
+                                              "sha256": runschema.sha256_file(args.file)},
+                                             {"role": "dosing", "path": str(Path(args.dosing).resolve()),
+                                              "sha256": runschema.sha256_file(args.dosing)},
+                                         ])
+    if timing:
+        context["timing"] = timing
+    context_path.write_text(json.dumps(context, indent=2, sort_keys=True) + "\n")
     dropped = 0.0
     if args.allow_tail:
         per_epoch = int(round(data["sampling_rate_hz"] * args.epoch_seconds))
@@ -442,6 +456,11 @@ def _epochs(args):
             print("  dropped %.3fs that did not fill a whole epoch, because --allow-tail was given"
                   % summary["dropped_tail_seconds"])
         print("  acquisition context written to %s" % context_path)
+    if timing:
+        print("  clock uncertainty %gs: %s" % (
+            timing["clock_uncertainty_seconds"],
+            "the concentration attached to an epoch would move" if timing["sensitive"]
+            else "no epoch's concentration would move"))
         print("  observed is %s" % summary["measure"])
         print("  %s" % dosing.INTERPOLATED_NOTE)
     return 0

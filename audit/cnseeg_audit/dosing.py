@@ -228,3 +228,50 @@ def write_table(rows, path):
             pass
         raise
     return path
+
+
+def timing_sensitivity(rows, points, uncertainty_seconds, tolerance_fraction=0.01):
+    """How much would the concentration attached to each epoch move if the clock were off?
+
+    The recording's clock and the pump's clock are two different clocks. A dosing record
+    shifted by a minute still covers the recording, still interpolates cleanly, and still
+    produces a believable concentration-response curve - with every epoch attached to the
+    wrong concentration. The harness cannot know the offset, so it is told the
+    uncertainty and reports what that uncertainty would move.
+    """
+    if not uncertainty_seconds or uncertainty_seconds <= 0:
+        raise DosingError("a clock uncertainty must be a positive number of seconds")
+    concentrations = [row["ce"] for row in rows]
+    span = (max(concentrations) - min(concentrations)) if concentrations else 0.0
+    tolerance = abs(span) * tolerance_fraction
+    report = {
+        "clock_uncertainty_seconds": uncertainty_seconds,
+        "concentration_span": span,
+        "tolerance": tolerance,
+        "shifts": {},
+    }
+    sensitive = False
+    for shift in (-uncertainty_seconds, uncertainty_seconds):
+        moved = 0
+        uncovered = 0
+        worst = 0.0
+        shifted_points = [(t + shift, c) for t, c in points]
+        for row in rows:
+            try:
+                shifted = interpolate(shifted_points, row["t"])
+            except DosingError:
+                uncovered += 1
+                continue
+            change = abs(shifted - row["ce"])
+            worst = max(worst, change)
+            if change > tolerance:
+                moved += 1
+        report["shifts"]["%+g" % shift] = {
+            "epochs_moved": moved,
+            "uncovered_epochs": uncovered,
+            "worst_change": worst,
+        }
+        if moved or uncovered:
+            sensitive = True
+    report["sensitive"] = sensitive
+    return report
