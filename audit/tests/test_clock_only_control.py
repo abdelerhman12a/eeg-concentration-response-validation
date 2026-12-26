@@ -87,3 +87,24 @@ def test_too_few_cases_is_not_assessed_rather_than_stable():
                            benchmark=benchmark, synthetic_only=True, with_stability=True)
     assert result["stability"]["assessed"] is False
     assert "fewer than three cases" in result["stability"]["reason"]
+
+
+def test_stability_removes_subjects_not_just_cases():
+    """Round 52, Claude's point: removing one case of a person leaves the rest of them behind."""
+    benchmark, cases = cohort()
+    cases = [dict(c) for c in cases]
+    # Two people, two cases each; the second person's cases are the ones that decide the gate.
+    for index, case in enumerate(cases):
+        case["subject_id"] = "S%d" % (index // 2 + 1)
+    cases[2]["observed"] = cases[2]["observed"] * 0.1
+    cases[3]["observed"] = cases[3]["observed"] * 0.1
+
+    result = gates.run_all(cases, models.EmaxModel(ec50=1.8, hill=2.5, amp=6.0),
+                           benchmark=benchmark, synthetic_only=True, with_stability=True)
+    stability = result["stability"]
+    assert stability["unit"] == "subject"
+    assert stability["units"] == 3
+    assert stability["flips"], stability
+    names = [f["unit"] for found in stability["flips"].values() for f in found]
+    assert all(name.startswith("S") for name in names), names
+    assert "of 3 subjects" in stability["statement"]

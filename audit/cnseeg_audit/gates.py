@@ -551,12 +551,12 @@ LOO_LIMIT = 12
 
 
 def leave_one_out(cases, model, cfg=None, benchmark=None, limit=LOO_LIMIT):
-    """Whether the verdict survives removing any single case.
+    """Whether the verdict survives removing any single unit.
 
-    One table is one verdict, and a verdict that rests on one case is a fact about that case.
-    This removes each case in turn, re-runs the same gates, and names every gate whose status
-    changed. No resampling and no population claim: it rules out dependence on a single case in
-    this table, which is not the same as stability, and the statement says so.
+    The unit is a subject when the table names one, and a case otherwise: removing one case of a
+    person leaves the rest of that person behind, so a verdict that rests entirely on them would
+    be called stable. No resampling and no population claim - this rules out dependence on one
+    unit in this table, which is not the same as stability, and the statement says so.
     """
     if len(cases) < 3:
         return {"assessed": False,
@@ -565,39 +565,46 @@ def leave_one_out(cases, model, cfg=None, benchmark=None, limit=LOO_LIMIT):
         return {"assessed": False,
                 "reason": ("%d cases is more than this check will re-run (%d); the verdict was "
                            "not tested for dependence on a single case" % (len(cases), limit))}
+    units = {}
+    for case in cases:
+        units.setdefault(case.get("subject_id") or case["case_id"], []).append(case)
+    unit_kind = "subject" if any(c.get("subject_id") for c in cases) else "case"
+    if len(units) < 3:
+        return {"assessed": False,
+                "reason": ("%d %s(s) in this table: removing one leaves too little to judge"
+                           % (len(units), unit_kind))}
     base = run_all(cases, model, benchmark=benchmark, cfg=cfg, synthetic_only=True,
                    with_per_case=False, with_stability=False)
     flips, unscored = {}, []
-    for index, case in enumerate(cases):
-        rest = [c for j, c in enumerate(cases) if j != index]
+    for name, held in units.items():
+        held_ids = {c["case_id"] for c in held}
+        rest = [c for c in cases if c["case_id"] not in held_ids]
         try:
             again = run_all(rest, model, benchmark=benchmark, cfg=cfg, synthetic_only=True,
                             with_per_case=False, with_stability=False)
         except Exception as exc:  # a removal that cannot be scored is not a flip
-            unscored.append({"case": case["case_id"], "why": "%s: %s" % (type(exc).__name__, exc)})
+            unscored.append({"unit": name, "why": "%s: %s" % (type(exc).__name__, exc)})
             continue
         for gate_id, gate in again["gates"].items():
             before = base["gates"][gate_id]["status"]
             if gate["status"] != before:
                 flips.setdefault(gate_id, []).append(
-                    {"case": case["case_id"], "without_it": gate["status"], "with_it": before})
+                    {"unit": name, "without_it": gate["status"], "with_it": before})
     if flips:
         parts = []
         for gate_id, found in flips.items():
             after = "/".join(sorted({f["without_it"] for f in found}))
-            names = [f["case"] for f in found]
-            if len(names) == 1:
-                parts.append("%s turns %s if %s is removed" % (gate_id, after, names[0]))
-            else:
-                parts.append("%s turns %s if any one of %s is removed"
-                             % (gate_id, after, ", ".join(names)))
-        statement = ("this verdict depends on single cases: " + "; ".join(parts))
+            names = [f["unit"] for f in found]
+            parts.append("%s turns %s if %d of %d %ss is removed (%s)"
+                         % (gate_id, after, len(names), len(units), unit_kind,
+                            ", ".join(names)))
+        statement = ("this verdict depends on single %ss: " % unit_kind + "; ".join(parts))
     else:
-        statement = ("every gate that decided anything decided the same way with any single case "
-                     "removed; that rules out dependence on one case in this table, not stability "
-                     "in general")
-    return {"assessed": True, "cases": len(cases), "unscored": unscored,
-            "flips": flips, "statement": statement}
+        statement = ("every gate that decided anything decided the same way with any single %s "
+                     "removed; that rules out dependence on one %s in this table, not stability "
+                     "in general" % (unit_kind, unit_kind))
+    return {"assessed": True, "cases": len(cases), "units": len(units), "unit": unit_kind,
+            "unscored": unscored, "flips": flips, "statement": statement}
 
 
 def run_all(cases, model, benchmark=None, cfg=None, synthetic_only=True, with_per_case=True,
