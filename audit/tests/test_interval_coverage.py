@@ -74,5 +74,16 @@ def test_a_case_count_that_meets_the_nominal_level_is_not_stamped():
     assert gates.COVERAGE_SCOPE in gates.interval_note(3)
 
 
+def test_the_interval_is_called_a_spread_below_the_count_that_held_up():
+    assert gates.MIN_COVERED_UNITS == 4
+    for units in (2, 3):
+        claim = gates.interval_claim(units)
+        assert "not a validated 95% interval" in claim
+        assert "below the 4 units" in claim
+    supported = gates.interval_claim(5)
+    assert "supported by the measurement" in supported
+    assert "not a validated" not in supported
+
+
 def test_an_unmeasured_case_count_says_so():
     assert "not" in gates.interval_note(7) and "measured" in gates.interval_note(7)

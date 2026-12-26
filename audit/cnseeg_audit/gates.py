@@ -151,7 +151,7 @@ def grouping_note(cases):
     distinct = sorted(set(named))
     if len(distinct) < len(ids):
         return ("%d case ID(s) across %d subject(s); resampling is by subject, so the interval "
-                "and its coverage are quoted for the %d subjects, not the %d case IDs"
+                "is drawn over the %d subjects, not the %d case IDs"
                 % (len(ids), len(distinct), len(distinct), len(ids)))
     return "%d case ID(s) across %d subject(s)" % (len(ids), len(distinct))
 
@@ -171,6 +171,33 @@ def interval_note(case_count, units=None):
         text += ("; UNDER-COVERED: even the top of that interval is below 95%%, and the "
                  "measurement covers %s" % COVERAGE_SCOPE)
     return text
+
+
+# The smallest unit count at which the measured coverage was not stamped under-covered: below
+# it the interval is a spread, and calling it a 95% interval would be a claim the measurement
+# does not support.
+MIN_COVERED_UNITS = min(n for n in INTERVAL_COVERAGE if not coverage_row(n)["under_covered"])
+
+
+def interval_claim(units):
+    """What this interval may honestly be called at this many units.
+
+    An analyst reads "quoted for 2 subjects" and repeats "95% coverage verified at subject
+    level". This says what was measured instead: below the smallest count whose coverage held
+    up, the interval is a spread and nothing more.
+    """
+    row = coverage_row(units)
+    if row is None:
+        return ("the interval over %d unit(s) is a spread, not a validated 95%% interval: no "
+                "coverage was measured at that count" % units)
+    measured = ("measured coverage %.0f%% (95%% interval %.0f-%.0f%% from %d cohorts)"
+                % (100 * row["share"], 100 * row["low"], 100 * row["high"], row["trials"]))
+    if row["under_covered"]:
+        return ("the interval over %d unit(s) is a spread, not a validated 95%% interval: %s, "
+                "below the %d units at which the measurement held up" % (units, measured,
+                                                                        MIN_COVERED_UNITS))
+    return ("the interval over %d unit(s) is supported by the measurement: %s"
+            % (units, measured))
 
 
 def _bootstrap_bounds(values, draws=2000, alpha=0.05, seed=0, units=None):
@@ -281,6 +308,7 @@ def gate_attributable_share(rows, cfg, cases=None, model=None):
             "concentration_over_time_explained": margin,
             "margin_low": share_low, "margin_high": share_high,
             "interval_note": interval_note(len(margins), units=len(set(units)) or None),
+            "interval_claim": interval_claim(len(set(units)) or len(margins)),
             "grouping": grouping_note(cases),
         },
         "threshold": {"ratio_band": [lo, hi],
@@ -385,6 +413,7 @@ def gate_lag_sensitivity(cases, model, cfg):
                     "tracks_observed_over_lagged": margin,
                     "margin_low": lag_low, "margin_high": lag_high,
                     "interval_note": interval_note(len(margins), units=len(set(units)) or None),
+                    "interval_claim": interval_claim(len(set(units)) or len(margins)),
                     "grouping": grouping_note(cases)},
         "threshold": {"min_share_retained": cfg["lag_share_fraction"],
                       "min_margin_over_lagged": cfg["lag_separation_margin"]},

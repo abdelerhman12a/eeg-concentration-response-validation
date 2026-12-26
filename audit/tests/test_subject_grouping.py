@@ -43,8 +43,9 @@ def test_the_gate_quotes_subjects_not_case_ids():
     result = gates.run_all(cases, models.EmaxModel(ec50=1.8, hill=2.5, amp=6.0))
     metrics = result["gates"]["attributable_share"]["metrics"]
     assert metrics["grouping"] == (
-        "4 case ID(s) across 2 subject(s); resampling is by subject, so the interval and its "
-        "coverage are quoted for the 2 subjects, not the 4 case IDs")
+        "4 case ID(s) across 2 subject(s); resampling is by subject, so the interval is drawn "
+        "over the 2 subjects, not the 4 case IDs")
+    assert "not a validated 95% interval" in metrics["interval_claim"]
     assert "over 2 case(s)" in metrics["interval_note"]
     assert "over 4 case(s)" not in metrics["interval_note"]
 
