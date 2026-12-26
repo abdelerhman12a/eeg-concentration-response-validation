@@ -12,6 +12,16 @@ from pathlib import Path
 
 STATUS_LABEL = {"pass": "PASS", "fail": "FAIL", "indeterminate": "INDETERMINATE"}
 
+SCOPE = (
+    "What this report establishes, and what it does not. It records what the harness measured "
+    "on the data and model supplied: which falsification gates passed, which failed, which "
+    "could not be decided, and why. It is a computational check of one model against one "
+    "dataset. It is not a clinical validation, it is not a regulatory submission, and it does "
+    "not establish that the model is biologically correct. The credibility matrix below is an "
+    "evidence map in the style of ASME V&V 40 for the context of use written into this run, "
+    "not an endorsement of that context of use by anyone."
+)
+
 
 def _fmt(value, digits=3):
     if isinstance(value, float):
@@ -34,6 +44,8 @@ def markdown(result, matrix, manifest=None):
     lines = []
     model = result.get("model", {})
     lines.append("# Audit run: %s" % model.get("name", "model"))
+    lines.append("")
+    lines.append("> %s" % SCOPE)
     lines.append("")
     counts = result.get("counts", {})
     withheld = result.get("verdict_withheld")
@@ -141,6 +153,7 @@ def html_document(result, matrix, manifest=None, title=None):
              "<title>%s</title>" % html.escape(title),
              "<style>%s</style>" % CSS, "</head><body>",
              "<h1>%s</h1>" % html.escape(title),
+             "<p class=\"scope\">%s</p>" % html.escape(SCOPE),
              "%s" % (('<p class="withheld"><strong>Verdict withheld: %s.</strong> %s</p>' % (
                  html.escape(result["verdict_withheld"]["reason"].replace("_", " ").upper()),
                  html.escape(result["verdict_withheld"]["statement"])))
