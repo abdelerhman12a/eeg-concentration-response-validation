@@ -25,6 +25,9 @@ from . import dosing, edf, runschema
 
 MANIFEST_KEYS = ("case_id", "recording", "channel", "dosing")
 SHARED_KEYS = ("band", "relative", "epoch_seconds")
+# What the recording itself says, which the manifest cannot promise and a buyer would
+# assume is uniform: two prefilters are two different signals, whatever the table says.
+HEADER_KEYS = ("prefilter", "transducer", "sampling_rate_hz", "unit")
 
 
 class CohortError(Exception):
@@ -104,11 +107,29 @@ def build_cohort(manifest_path, band=None, relative=False, epoch_seconds=None,
     first_id = next(iter(contexts))
     reference = contexts[first_id]
     for case_id, context in contexts.items():
-        for key in SHARED_KEYS:
+        for key in SHARED_KEYS + HEADER_KEYS:
             if context.get(key) != reference.get(key):
                 raise CohortError(
                     "case %r was measured with %s=%r while case %r used %r. A cohort whose cases "
                     "were measured differently is not a cohort, so the table is refused."
                     % (case_id, key, context.get(key), first_id, reference.get(key)))
-    return {"rows": rows, "contexts": contexts,
+    # The same recording twice under two case ids would count one patient twice.
+    seen_sources = {}
+    for case_id, context in contexts.items():
+        for source in context.get("sources", []):
+            if source.get("role") != "recording":
+                continue
+            digest = source.get("sha256")
+            if digest in seen_sources:
+                raise CohortError(
+                    "cases %r and %r point at the same recording (sha256 %s...). Counting one "
+                    "recording as two cases would double its weight in every gate."
+                    % (seen_sources[digest], case_id, digest[:12]))
+            seen_sources[digest] = case_id
+
+    referenced = {Path(source["path"]).resolve()
+                  for context in contexts.values() for source in context.get("sources", [])}
+    unreferenced = sorted(path.name for path in root.glob("*.edf")
+                          if path.resolve() not in referenced)
+    return {"rows": rows, "contexts": contexts, "unreferenced": unreferenced,
             "manifest": str(Path(manifest_path).resolve())}

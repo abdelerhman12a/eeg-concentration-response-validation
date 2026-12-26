@@ -375,6 +375,7 @@ def _epochs_cohort(args):
         "per_case_epochs": {case_id: sum(1 for row in built["rows"] if row["case_id"] == case_id)
                             for case_id in built["contexts"]},
         "context": str(context_path),
+        "unreferenced_recordings": built["unreferenced"],
         "measure": ("%s%s band power" % ("relative " if args.relative else "", args.band)
                     if args.band else "broadband RMS amplitude"),
         "concentration_note": dosing.INTERPOLATED_NOTE,
@@ -385,6 +386,9 @@ def _epochs_cohort(args):
         print("cnseeg-audit epochs: %d cases, %d epochs written to %s"
               % (summary["cases"], summary["epochs"], path))
         print("  acquisition context per case written to %s" % context_path)
+        if built["unreferenced"]:
+            print("  note: %d recording(s) in the cohort folder are not named by the manifest: %s"
+                  % (len(built["unreferenced"]), ", ".join(built["unreferenced"])))
         print("  observed is %s" % summary["measure"])
         print("  %s" % dosing.INTERPOLATED_NOTE)
     return 0

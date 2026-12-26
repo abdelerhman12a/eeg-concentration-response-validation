@@ -162,6 +162,13 @@ Refused, rather than quietly handled:
   a cohort whose cases were measured differently is not a cohort;
 - any case that fails, named with its reason. A cohort is not shortened to the cases
   that worked, because a shorter cohort that looks complete is worse than an error.
+- a case whose recording header disagrees with the cohort: a different prefilter,
+  transducer, sampling rate or unit is a different signal, whatever the manifest says,
+  and the error names the case and both values;
+- the same recording under two case ids, which would count one patient twice;
+- nothing is written when any of those happen, so a partial table cannot be mistaken
+  for a finished one. Recordings in the cohort folder that the manifest never names
+  are listed, because a forgotten file is a silently excluded case.
 
 ### Measuring a band instead of broadband amplitude
 

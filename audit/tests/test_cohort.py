@@ -50,7 +50,10 @@ def write_dosing(path, seconds=120.0):
 
 
 def make(tmp_path, case_id="c1", band="alpha", epoch_seconds=4.0):
-    recording = write_edf(tmp_path / ("%s.edf" % case_id))
+    # Each case gets its own signal, the way two recordings differ in life; identical
+    # bytes under two case ids are refused on purpose.
+    freq = 9.0 + (ord(case_id[-1]) % 7)
+    recording = write_edf(tmp_path / ("%s.edf" % case_id), freq=freq)
     dosing = write_dosing(tmp_path / ("%s-dosing.csv" % case_id))
     return {"case_id": case_id, "recording": recording.name, "channel": "EEG Fpz-Cz",
             "dosing": dosing.name, "band": band, "epoch_seconds": epoch_seconds}
@@ -134,3 +137,36 @@ def test_the_command_refuses_a_mixed_cohort_with_exit_two(tmp_path):
     assert proc.returncode == 2
     assert "not a cohort" in proc.stderr
     assert not (tmp_path / "epochs.csv").exists()
+
+
+def test_a_case_with_a_different_prefilter_header_is_refused(tmp_path):
+    """The manifest can promise a uniform cohort; the recordings' own headers decide."""
+    cases = [make(tmp_path, "c1"), make(tmp_path, "c2"), make(tmp_path, "c3")]
+    raw = bytearray((tmp_path / "c3.edf").read_bytes())
+    # the single signal header starts at byte 256; prefilter is its 136..216
+    raw[256 + 136:256 + 216] = _pad("HP:1Hz LP:30Hz", 80)
+    (tmp_path / "c3.edf").write_bytes(bytes(raw))
+    out = tmp_path / "epochs.csv"
+    proc = subprocess.run([sys.executable, "-m", "cnseeg_audit.cli", "epochs",
+                           "--cohort", str(manifest(tmp_path, cases)), "--band", "alpha",
+                           "--out", str(out)], capture_output=True, text=True, cwd=str(ROOT))
+    assert proc.returncode == 2
+    assert "'c3'" in proc.stderr and "prefilter" in proc.stderr
+    assert "HP:1Hz LP:30Hz" in proc.stderr
+    assert not out.exists()
+    assert not Path(str(out) + ".context.json").exists()
+
+
+def test_the_same_recording_under_two_case_ids_is_refused(tmp_path):
+    first = make(tmp_path, "c1")
+    second = dict(first, case_id="c2")
+    with pytest.raises(cohort.CohortError) as exc:
+        cohort.build_cohort(manifest(tmp_path, [first, second]), band="alpha")
+    assert "same recording" in str(exc.value)
+
+
+def test_recordings_the_manifest_does_not_name_are_reported(tmp_path):
+    cases = [make(tmp_path, "c1")]
+    write_edf(tmp_path / "forgotten.edf")
+    built = cohort.build_cohort(manifest(tmp_path, cases), band="alpha")
+    assert built["unreferenced"] == ["forgotten.edf"]
