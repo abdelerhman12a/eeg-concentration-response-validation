@@ -12,8 +12,8 @@ sys.path.insert(0, str(ROOT / "audit"))
 from tests.test_adversarial_decoys import statuses  # noqa: E402
 
 CAUGHT_BY = {"wrong_gain": "amplitude_sign", "time_ramp": "attributable_share",
-             "noise": "amplitude_sign", "null": "amplitude_sign"}
-KNOWN_LIMITATION = "phase_shift"
+             "phase_shift": "lag_sensitivity", "noise": "amplitude_sign",
+             "null": "amplitude_sign"}
 
 
 def main():
@@ -28,9 +28,6 @@ def main():
     for name, gate in CAUGHT_BY.items():
         if table[name].get(gate) != "fail":
             problems.append("%s was expected to fail %s and did not" % (name, gate))
-    if set(table[KNOWN_LIMITATION].values()) == {"pass"}:
-        print("note: the lagged decoy still passes every gate; that limitation is documented "
-              "and xfailed in the suite")
     for problem in problems:
         print("FAIL: %s" % problem)
     return 1 if problems else 0

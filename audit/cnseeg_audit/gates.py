@@ -20,6 +20,7 @@ DEFAULTS = {
     "share_tolerance": 0.15,
     "null_margin": 0.10,
     "mask_share_tolerance": 0.20,
+    "lag_separation_margin": 0.0,
     "lag_epochs": 3,
     "lag_share_fraction": 0.5,
 }
@@ -161,19 +162,44 @@ def gate_lag_sensitivity(cases, model, cfg):
         if ce.size < cfg["min_epochs"]:
             continue
         lagged.append(attributable_share(lag(ce, cfg["lag_epochs"]), y))
+    # A share that survives a lag says the answer is robust to a borrowed lag. It does not
+    # say the model follows concentration: a model that tracks a lagged concentration
+    # tracks something highly correlated with the real one, and on a slow ramp the share
+    # survives either way. So the gate also asks which of the two the model follows.
+    margins = []
+    for case in cases:
+        mask = maintenance_mask(case["ce"], cfg["maintenance_threshold"]) & artifact_mask(case["observed"], cfg["artifact_k"])
+        ce = case["ce"][mask]
+        if ce.size < cfg["min_epochs"]:
+            continue
+        pred = model.predict(ce, case_id=case["case_id"], index=np.flatnonzero(mask))
+        with np.errstate(invalid="ignore"):
+            own = float(np.corrcoef(pred, ce)[0, 1])
+            borrowed = float(np.corrcoef(pred, lag(ce, cfg["lag_epochs"]))[0, 1])
+        if np.isfinite(own) and np.isfinite(borrowed):
+            margins.append(own - borrowed)
+    margin = float(np.median(margins)) if margins else float("nan")
     share_base = _median(base, "share")
     share_lag = float(np.median(lagged)) if lagged else float("nan")
     kept = (share_lag / share_base) if np.isfinite(share_lag) and abs(share_base) > 1e-9 else float("nan")
     status = "pass" if (np.isfinite(kept) and kept >= cfg["lag_share_fraction"]) else "fail"
     if not base or not lagged:
         status = "indeterminate"
+    follows_lag = bool(np.isfinite(margin) and margin < cfg["lag_separation_margin"])
+    if follows_lag:
+        # The model follows the lagged concentration at least as well as the observed one.
+        status = "fail"
     return {
         "id": "lag_sensitivity",
         "question": "Does a pharmacokinetic lag borrowed from another agent survive as a regressor?",
         "status": status,
         "metrics": {"share_unlagged": share_base, "share_lagged": share_lag,
-                    "share_retained": kept, "lag_epochs": cfg["lag_epochs"]},
-        "threshold": {"min_share_retained": cfg["lag_share_fraction"]},
+                    "share_retained": kept, "lag_epochs": cfg["lag_epochs"],
+                    "tracks_observed_over_lagged": margin},
+        "threshold": {"min_share_retained": cfg["lag_share_fraction"],
+                      "min_margin_over_lagged": cfg["lag_separation_margin"]},
+        "reason": ("the model's predictions follow a lagged concentration at least as closely "
+                   "as the observed one" if follows_lag else None),
     }
 
 

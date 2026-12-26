@@ -61,17 +61,20 @@ def test_the_honest_model_passes_every_gate():
     assert set(table["honest"].values()) == {"pass"}, table["honest"]
 
 
-@pytest.mark.parametrize("name", ["wrong_gain", "time_ramp", "noise", "null"])
+@pytest.mark.parametrize("name", ["wrong_gain", "time_ramp", "phase_shift", "noise", "null"])
 def test_a_decoy_fails_at_least_one_gate(name):
     table = statuses()
     assert "fail" in table[name].values(), table[name]
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "Known limitation, not a passing test: an eight-epoch lag on this slow concentration "
-    "ramp is nearly the same regressor, so no gate separates it. Fixing it means the lag "
-    "gate has to say it cannot separate them rather than pass."))
-def test_a_lagged_model_is_not_a_pass():
+def test_the_lag_gate_catches_a_model_that_follows_a_lagged_concentration():
+    """The false pass this suite found in step-066, closed in step-067.
+
+    A share that survives a lag is not evidence that the model follows concentration: on a
+    slow ramp the lagged regressor is nearly the same regressor. The gate now also asks
+    which of the two the model tracks more closely, and a model that prefers the lagged one
+    fails.
+    """
     table = statuses()
-    assert "fail" in table["phase_shift"].values() or \
-        "indeterminate" in table["phase_shift"].values(), table["phase_shift"]
+    assert table["phase_shift"]["lag_sensitivity"] == "fail", table["phase_shift"]
+    assert table["honest"]["lag_sensitivity"] == "pass", table["honest"]
