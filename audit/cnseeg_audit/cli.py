@@ -10,6 +10,39 @@ from pathlib import Path
 from . import __version__, bundle, cohort, dosing, edf, gates, manifest, models, publish, report, runschema, spectral, synthetic, vv40, verify
 
 
+def capabilities():
+    """What this build does, in a form a pipeline can pin and compare.
+
+    Every entry is derived from the code that does the work, not written here twice:
+    a list maintained by hand is a promise the code can quietly stop keeping.
+    """
+    from . import dosing, edf, spectral
+    return {
+        "name": "cnseeg-audit",
+        "version": __version__,
+        "run_schema_versions": list(runschema.SUPPORTED_VERSIONS),
+        "run_schema_written": runschema.SCHEMA_VERSION,
+        "gates": sorted(gates.GATE_IDS),
+        "bands": {name: list(band) for name, band in sorted(spectral.BANDS.items())},
+        "spectral_settings": {"window": "hann", "segment_seconds": spectral.SEGMENT_SECONDS,
+                              "overlap": spectral.OVERLAP},
+        "units_understood": sorted(edf.UNIT_TO_MICROVOLTS),
+        "epoch_table_columns": ["case_id", "t", "ce", "observed", "artifact"],
+        "concentration_source": dosing.INTERPOLATED_NOTE,
+        "verdicts": sorted(publish.VERDICTS),
+        "refuses": [
+            "a truncated or unclosed EDF, an EDF+D recording, a channel it cannot scale",
+            "a dosing record that does not cover the recording, or that goes backwards",
+            "a band past Nyquist for the channel's sampling rate",
+            "a prediction export with a missing, duplicated or shifted epoch",
+            "a cohort whose cases were measured differently, or one recording under two ids",
+            "a run whose schema version it does not know",
+            "a run whose inputs no longer match their recorded hashes",
+            "a report or bundle claiming more than the run established",
+        ],
+    }
+
+
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="cnseeg-audit",
@@ -478,7 +511,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.command == "version":
         if args.json:
-            print(json.dumps({"name": "cnseeg-audit", "version": __version__}))
+            print(json.dumps(capabilities(), indent=2, sort_keys=True))
         else:
             print("cnseeg-audit %s" % __version__)
         return 0

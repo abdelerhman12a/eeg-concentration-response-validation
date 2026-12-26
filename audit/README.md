@@ -94,6 +94,17 @@ Agreement proves determinism in this environment, not portability and not
 correctness. Identical bugs agree with themselves. The printed environment line
 says which harness and Python did the re-execution.
 
+## What this build does, in machine-readable form
+
+    cnseeg-audit version --json
+
+Names the run schema it writes and the versions it can read, the gates, the bands and
+their edges, the spectral settings, the units it converts, the epoch-table columns, the
+verdicts it can print, and what it refuses. Every entry is read from the code that does
+the work, and the tests check each claim against that code, so a manifest cannot drift
+into a promise the tool stopped keeping. Pin the version and fail a pipeline when it
+changes.
+
 ## Looking at a real recording before converting it
 
     cnseeg-audit edf --file recording.edf [--channel "EEG Fpz-Cz"]
