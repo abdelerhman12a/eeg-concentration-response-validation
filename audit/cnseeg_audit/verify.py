@@ -42,6 +42,24 @@ CUSTOMER_INPUT_KEYS = ("maintenance_threshold",)
 EXACT_PATHS = ("synthetic_only", "cases", "counts.submitted", "counts.scored",
                "counts.rejected", "summary.gates", "summary.passed", "summary.failed")
 
+# The sections a reader takes as the verdict. They are recomputed from the same inputs and
+# compared leaf by leaf, because a sentence nobody re-derives is a sentence nobody checks.
+SECTION_PATHS = ("stability.assessed", "stability.unit", "stability.units", "stability.cases",
+                 "stability.scored", "stability.statement", "stability.flips",
+                 "stability.not_evaluated", "stability.moved_most",
+                 "joint.assessed", "joint.statement", "joint.pairs_tested",
+                 "joint.pairs_skipped", "joint.found",
+                 "disagreements", "cohort.verdicts", "summary.heterogeneous")
+
+
+def _has(obj, path):
+    cur = obj
+    for part in path.split("."):
+        if not isinstance(cur, dict) or part not in cur:
+            return False
+        cur = cur[part]
+    return True
+
 
 def _get(obj, path):
     cur = obj
@@ -105,12 +123,17 @@ def rebuild(result, manifest, root, inputs_dir=None):
                 notes.append("ignored a non-default %s recorded by the run: %r (only %s may be "
                              "supplied by a run)" % (key, value, ", ".join(CUSTOMER_INPUT_KEYS)))
 
+    # A run that recorded a stability section is verified against a stability section this
+    # build computes, not against the words the run wrote down about itself.
+    want_stability = bool(result.get("stability"))
+
     if "seed" in config:  # a demo run regenerates its benchmark from the seed
         benchmark = synthetic.generate_benchmark(seed=config["seed"], n_cases=config["cases"],
                                                  epochs=config["epochs"])
         cases = benchmark[synthetic.ARMS[0]]
         model = _rebuild_model(result, config, root, inputs_dir)
-        return gates.run_all(cases, model, benchmark=benchmark, synthetic_only=True), notes
+        return gates.run_all(cases, model, benchmark=benchmark, synthetic_only=True,
+                             with_stability=want_stability), notes
 
     data = resolve_recorded(config.get("data", ""), root, inputs_dir)
     if not data.exists():
@@ -134,7 +157,8 @@ def rebuild(result, manifest, root, inputs_dir=None):
         for case in accepted:
             model.bind(case["case_id"], case["t"])
     fresh = gates.run_all(accepted, model, cfg=cfg or None,
-                          synthetic_only=bool(config.get("provenance", "synthetic") == "synthetic"))
+                          synthetic_only=bool(config.get("provenance", "synthetic") == "synthetic"),
+                          with_stability=want_stability)
     return fresh, notes
 
 
@@ -174,6 +198,14 @@ def compare(recorded, recomputed):
                 drift.append({"field": "per_case.%s.%s" % (gate_id, case_id),
                               "recorded": by_case[case_id],
                               "recomputed": fresh_by_case.get(case_id)})
+    for path in SECTION_PATHS:
+        if not _has(recorded, path):
+            continue
+        a = _get(recorded, path)
+        if not _has(recomputed, path):
+            drift.append({"field": path, "recorded": a, "recomputed": "missing from this build"})
+        elif not _same(a, _get(recomputed, path)):
+            drift.append({"field": path, "recorded": a, "recomputed": _get(recomputed, path)})
     recorded_gates = recorded.get("gates") or {}
     recomputed_gates = recomputed.get("gates") or {}
     for gate_id in sorted(recorded_gates):
