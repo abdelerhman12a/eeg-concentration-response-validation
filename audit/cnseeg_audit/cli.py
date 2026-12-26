@@ -267,6 +267,7 @@ EXIT_FAIL = 1
 EXIT_REFUSED = 2
 EXIT_WITHHELD = 3
 EXIT_INDETERMINATE = 4
+EXIT_INTERNAL = 70
 
 
 def exit_code_for(result):
@@ -685,8 +686,24 @@ def _render(args):
 
 
 def main(argv=None):
+    """Dispatch, and never let a harness bug read as a failed model.
+
+    An uncaught exception exits 1, which is also what a model that failed a gate exits with. A
+    buyer's engineer would chase their data for a day over a bug in this program, so an internal
+    error gets its own code and says plainly that nothing was judged.
+    """
     parser = build_parser()
     args = parser.parse_args(argv)
+    try:
+        return _dispatch(parser, args)
+    except (SystemExit, KeyboardInterrupt):
+        raise
+    except Exception as exc:  # noqa: BLE001 - the whole point is to catch everything here
+        print("not judged: internal error (%s: %s)" % (type(exc).__name__, exc), file=sys.stderr)
+        return EXIT_INTERNAL
+
+
+def _dispatch(parser, args):
     if args.command == "version":
         if args.json:
             print(json.dumps(capabilities(), indent=2, sort_keys=True))

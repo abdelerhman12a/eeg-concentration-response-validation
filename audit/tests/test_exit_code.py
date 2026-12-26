@@ -62,3 +62,17 @@ def test_a_failed_gate_exits_one(tmp_path):
                "--predictions", str(out / "predictions_inverted.csv"),
                "--out", str(tmp_path / "bad"), "--provenance", "customer", "--threshold", "0.02")
     assert proc.returncode == 1, proc.stdout + proc.stderr
+
+
+def test_an_internal_error_does_not_read_as_a_failed_model(tmp_path, monkeypatch, capsys):
+    from cnseeg_audit import cli
+
+    def boom(parser, args):
+        raise RuntimeError("injected")
+
+    monkeypatch.setattr(cli, "_dispatch", boom)
+    code = cli.main(["version"])
+    assert code == 70
+    captured = capsys.readouterr()
+    assert "not judged: internal error" in captured.err
+    assert "RuntimeError" in captured.err
