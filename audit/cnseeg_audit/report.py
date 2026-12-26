@@ -31,6 +31,20 @@ def _fmt(value, digits=3):
     return str(value)
 
 
+def status_cell(gate):
+    """The status as the summary table shows it, with the interval caveat attached.
+
+    A pass or fail that rests on a resampling interval is marked when the measurement does not
+    support calling that interval a validated one at this unit count. The top table is what gets
+    quoted; a caveat that lives only in a later section is a caveat nobody reads.
+    """
+    label = STATUS_LABEL.get(gate["status"], gate["status"])
+    metrics = gate.get("metrics") or {}
+    if metrics.get("decision_rests_on_interval") and not metrics.get("interval_validated", True):
+        label += " (interval not validated)"
+    return label
+
+
 def _metric_lines(metrics, skip=("arms",)):
     out = []
     for key, value in metrics.items():
@@ -75,7 +89,7 @@ def markdown(result, matrix, manifest=None):
     lines.append("| Gate | Question | Status |")
     lines.append("|---|---|---|")
     for gate_id, gate in result["gates"].items():
-        lines.append("| %s | %s | %s |" % (gate_id, gate["question"], STATUS_LABEL.get(gate["status"], gate["status"])))
+        lines.append("| %s | %s | %s |" % (gate_id, gate["question"], status_cell(gate)))
     lines.append("")
     for gate_id, gate in result["gates"].items():
         lines.append("## %s: %s" % (gate_id, STATUS_LABEL.get(gate["status"], gate["status"])))
@@ -166,7 +180,7 @@ def html_document(result, matrix, manifest=None, title=None):
     for gate_id, gate in result["gates"].items():
         parts.append("<tr><td>%s</td><td>%s</td><td class=\"%s\">%s</td></tr>" % (
             html.escape(gate_id), html.escape(gate["question"]),
-            gate["status"], STATUS_LABEL.get(gate["status"], gate["status"])))
+            gate["status"], html.escape(status_cell(gate))))
     parts.append("</table>")
     for gate_id, gate in result["gates"].items():
         parts.append("<h2>%s: %s</h2>" % (html.escape(gate_id), STATUS_LABEL.get(gate["status"], gate["status"])))

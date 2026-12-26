@@ -173,6 +173,12 @@ def interval_note(case_count, units=None):
     return text
 
 
+def _validated(units):
+    """Whether the interval at this unit count is one the measurement supports."""
+    row = coverage_row(units)
+    return bool(row is not None and not row["under_covered"])
+
+
 def interval_claim(units):
     """What this interval may honestly be called at this many units.
 
@@ -307,6 +313,8 @@ def gate_attributable_share(rows, cfg, cases=None, model=None):
             "margin_low": share_low, "margin_high": share_high,
             "interval_note": interval_note(len(margins), units=len(set(units)) or None),
             "interval_claim": interval_claim(len(set(units)) or len(margins)),
+            "interval_validated": _validated(len(set(units)) or len(margins)),
+            "decision_rests_on_interval": status in ("pass", "fail"),
             "grouping": grouping_note(cases),
         },
         "threshold": {"ratio_band": [lo, hi],
@@ -412,6 +420,8 @@ def gate_lag_sensitivity(cases, model, cfg):
                     "margin_low": lag_low, "margin_high": lag_high,
                     "interval_note": interval_note(len(margins), units=len(set(units)) or None),
                     "interval_claim": interval_claim(len(set(units)) or len(margins)),
+                    "interval_validated": _validated(len(set(units)) or len(margins)),
+                    "decision_rests_on_interval": status in ("pass", "fail"),
                     "grouping": grouping_note(cases)},
         "threshold": {"min_share_retained": cfg["lag_share_fraction"],
                       "min_margin_over_lagged": cfg["lag_separation_margin"]},
