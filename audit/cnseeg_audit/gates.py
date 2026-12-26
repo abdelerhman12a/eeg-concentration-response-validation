@@ -107,8 +107,10 @@ def _bootstrap_bounds(values, draws=2000, alpha=0.05, seed=0):
     values = np.asarray([v for v in values if np.isfinite(v)], dtype=float)
     if values.size == 0:
         return (float("nan"), float("nan"))
-    if values.size == 1:
-        return (float(values[0]), float(values[0]))
+    if values.size < 2:
+        # One case resampled is the same case every time: an interval built from it has
+        # zero width and would read as certainty, which is the opposite of what it is.
+        return (float("nan"), float("nan"))
     rng = np.random.default_rng(seed)
     medians = np.median(rng.choice(values, size=(draws, values.size), replace=True), axis=1)
     return (float(np.quantile(medians, alpha / 2)), float(np.quantile(medians, 1 - alpha / 2)))
@@ -158,8 +160,9 @@ def gate_attributable_share(rows, cfg, cases=None, model=None):
                 margins.append(explained_by_ce - explained_by_time)
         margin = float(np.median(margins)) if margins else float("nan")
     share_low, share_high = _bootstrap_bounds(margins)
-    follows_time = bool(np.isfinite(share_high) and share_high <= cfg["share_time_margin"])
-    indistinguishable = bool(np.isfinite(share_low)
+    estimable = bool(np.isfinite(share_low) and np.isfinite(share_high))
+    follows_time = bool(estimable and share_high <= cfg["share_time_margin"])
+    indistinguishable = bool(estimable
                              and share_low <= cfg["share_time_margin"] < share_high)
     reason = None
     if follows_time:
@@ -170,6 +173,10 @@ def gate_attributable_share(rows, cfg, cases=None, model=None):
         status = "indeterminate"
         reason = ("this data cannot separate a model that follows concentration from one that "
                   "follows the clock: the two explain the predictions equally well")
+    if not estimable:
+        status = "indeterminate"
+        reason = ("%d case(s) cannot give an interval for this comparison; the margin is "
+                  "reported for the cases there are" % len(margins))
     return {
         "id": "attributable_share",
         "question": "How much of the raw swing follows concentration, and is the model scored against that part?",
@@ -256,8 +263,11 @@ def gate_lag_sensitivity(cases, model, cfg):
     if not base or not lagged:
         status = "indeterminate"
     lag_low, lag_high = _bootstrap_bounds(margins)
-    follows_lag = bool(np.isfinite(lag_high) and lag_high <= cfg["lag_separation_margin"])
-    cannot_tell = bool(np.isfinite(lag_low) and lag_low <= cfg["lag_separation_margin"] < lag_high)
+    estimable = bool(np.isfinite(lag_low) and np.isfinite(lag_high))
+    follows_lag = bool(estimable and lag_high <= cfg["lag_separation_margin"])
+    reason = ("the model's predictions follow a lagged concentration at least as closely as "
+              "the observed one" if follows_lag else None)
+    cannot_tell = bool(estimable and lag_low <= cfg["lag_separation_margin"] < lag_high)
     if follows_lag:
         # The model follows the lagged concentration at least as well as the observed one.
         status = "fail"
@@ -265,6 +275,10 @@ def gate_lag_sensitivity(cases, model, cfg):
         status = "indeterminate"
         reason = ("the cases do not agree on whether the model follows concentration or a "
                   "lagged version of it")
+    if not estimable:
+        status = "indeterminate"
+        reason = ("%d case(s) cannot give an interval for this comparison; the margin is "
+                  "reported for the cases there are" % len(margins))
     return {
         "id": "lag_sensitivity",
         "question": "Does a pharmacokinetic lag borrowed from another agent survive as a regressor?",
@@ -275,8 +289,7 @@ def gate_lag_sensitivity(cases, model, cfg):
                     "margin_low": lag_low, "margin_high": lag_high},
         "threshold": {"min_share_retained": cfg["lag_share_fraction"],
                       "min_margin_over_lagged": cfg["lag_separation_margin"]},
-        "reason": ("the model's predictions follow a lagged concentration at least as closely "
-                   "as the observed one" if follows_lag else None),
+        "reason": reason,
     }
 
 
@@ -311,8 +324,17 @@ def gate_positive_control(benchmark, cfg):
     null_refused = not arms.get("0.0", {}).get("detected", True)
     status = "pass" if (null_refused and detected and np.isfinite(worst_error)
                         and worst_error <= cfg["share_tolerance"]) else "fail"
+    thinnest = min([arm["cases"] for arm in arms.values()], default=0)
+    reason = None
+    if thinnest < 2:
+        # One case per arm is not a calibration: the control cannot tell a recovered share
+        # from one case's noise, so it must say so rather than report a verdict.
+        status = "indeterminate"
+        reason = ("the benchmark has %d case(s) in its thinnest arm, so the control cannot "
+                  "separate a recovered share from one case's noise" % thinnest)
     return {
         "id": "positive_control",
+        "reason": reason,
         "question": "Does the harness pass what it should pass and refuse a null?",
         "status": status,
         "metrics": {
