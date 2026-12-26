@@ -65,6 +65,24 @@ The document says only what the run established:
 The command exits 1 when any gate is unassessed, so a pipeline can gate on it.
 It never overwrites a document it did not write: pass `--out-dir` to keep both.
 
+### What makes a run current
+
+A run is a document with a version, not a bag of numbers.
+
+- Every run carries `schema_version` and `harness_version`, and every gate
+  record carries the status it reached, a reason sentence, and the origin and
+  the concrete value of the threshold it was compared against, so a default the
+  harness chose cannot pass for a tolerance the customer supplied.
+- `run` records the sha256 of every file it read. `render` re-hashes those files
+  before it draws anything. If one changed, it refuses and names the file: the
+  run no longer describes the data on disk. A run that recorded no inputs says
+  "Inputs not verified" rather than implying it checked.
+- A run with no `schema_version`, or one this build does not know, is refused
+  rather than read under newer rules.
+- When a render is refused, any earlier document in that directory is renamed
+  `report.md.stale`, so yesterday's page cannot sit there looking current. A
+  document this command did not write is never touched.
+
 ## What it does not claim
 
 - Not a regulatory submission, and not a credibility verdict. The matrix maps

@@ -9,11 +9,11 @@ import json
 
 import pytest
 
-from cnseeg_audit import publish
+from cnseeg_audit import publish, runschema
 
 
 def run_fixture():
-    return {
+    result = {
         "model": {"name": "Emax amp=6.0"},
         "synthetic_only": False,
         "cases": 6,
@@ -30,7 +30,9 @@ def run_fixture():
                                  "threshold": {"expect": "ratio < 10"}},
         },
         "summary": {"gates": 3, "passed": 2, "failed": 1},
+        "config": {"maintenance_threshold": 0.002, "ratio_band": [0.5, 2.0]},
     }
+    return runschema.annotate(result, harness_version="0.1.0")
 
 
 def test_every_gate_carries_its_own_verdict():
@@ -165,3 +167,89 @@ def test_rendering_the_same_run_twice_is_allowed(tmp_path):
     first = publish.render_run(tmp_path)
     second = publish.render_run(tmp_path)
     assert first["markdown"] == second["markdown"]
+
+
+def test_a_run_from_an_unknown_schema_version_is_refused(tmp_path):
+    result = run_fixture()
+    result["schema_version"] = "2.0"
+    (tmp_path / "gates.json").write_text(json.dumps(result))
+    with pytest.raises(SystemExit) as exc:
+        publish.render_run(tmp_path)
+    assert "refusing it" in str(exc.value)
+    assert not (tmp_path / "rendered" / "report.md").exists()
+
+
+def test_a_run_with_no_schema_version_is_refused(tmp_path):
+    result = run_fixture()
+    del result["schema_version"]
+    (tmp_path / "gates.json").write_text(json.dumps(result))
+    with pytest.raises(SystemExit) as exc:
+        publish.render_run(tmp_path)
+    assert "no schema_version" in str(exc.value)
+
+
+def test_a_stale_document_is_renamed_when_a_render_is_refused(tmp_path):
+    """Yesterday's page must not stay there looking current."""
+    (tmp_path / "gates.json").write_text(json.dumps(run_fixture()))
+    publish.render_run(tmp_path)
+    assert (tmp_path / "rendered" / "report.html").exists()
+    broken = run_fixture()
+    broken["schema_version"] = "9.9"
+    (tmp_path / "gates.json").write_text(json.dumps(broken))
+    with pytest.raises(SystemExit) as exc:
+        publish.render_run(tmp_path)
+    assert "renamed" in str(exc.value)
+    assert not (tmp_path / "rendered" / "report.html").exists()
+    assert (tmp_path / "rendered" / "report.html.stale").exists()
+
+
+def test_a_document_it_did_not_write_is_not_renamed(tmp_path):
+    (tmp_path / "rendered").mkdir()
+    (tmp_path / "rendered" / "report.md").write_text("# someone else's report\n")
+    broken = run_fixture()
+    broken["schema_version"] = "9.9"
+    (tmp_path / "gates.json").write_text(json.dumps(broken))
+    with pytest.raises(SystemExit):
+        publish.render_run(tmp_path)
+    assert (tmp_path / "rendered" / "report.md").read_text() == "# someone else's report\n"
+
+
+def test_inputs_that_no_longer_match_stop_the_render(tmp_path):
+    data = tmp_path / "epochs.csv"
+    data.write_text("case_id,t\nA,0\n")
+    result = run_fixture()
+    runschema.annotate(result, harness_version="0.1.0",
+                       inputs=[{"path": "epochs.csv", "sha256": runschema.sha256_file(data)}])
+    (tmp_path / "gates.json").write_text(json.dumps(result))
+    publish.render_run(tmp_path)  # unchanged file: renders
+    data.write_text("case_id,t\nA,0\nA,1\n")  # the predictions changed under the run
+    with pytest.raises(SystemExit) as exc:
+        publish.render_run(tmp_path)
+    assert "epochs.csv is mismatch" in str(exc.value)
+    assert "does not describe the data on disk" in str(exc.value)
+
+
+def test_a_verified_run_says_so_and_an_unrecorded_one_says_it_was_not_checked(tmp_path):
+    data = tmp_path / "epochs.csv"
+    data.write_text("case_id,t\nA,0\n")
+    result = run_fixture()
+    runschema.annotate(result, harness_version="0.1.0",
+                       inputs=[{"path": "epochs.csv", "sha256": runschema.sha256_file(data)}])
+    (tmp_path / "gates.json").write_text(json.dumps(result))
+    publish.render_run(tmp_path)
+    assert "still matches its hash" in (tmp_path / "rendered" / "report.md").read_text()
+
+    bare = run_fixture()
+    (tmp_path / "bare").mkdir()
+    (tmp_path / "bare" / "gates.json").write_text(json.dumps(bare))
+    publish.render_run(tmp_path / "bare")
+    assert "Inputs not verified" in (tmp_path / "bare" / "rendered" / "report.md").read_text()
+
+
+def test_the_report_states_where_the_threshold_came_from_and_what_it_was():
+    result = run_fixture()
+    result["gates"]["amplitude_sign"]["threshold_origin"] = "customer"
+    result["gates"]["amplitude_sign"]["threshold_value"] = 0.002
+    md = publish.markdown(result)
+    assert "origin: customer; value 0.002" in md
+    assert "Reason: every measured value met the threshold" in md

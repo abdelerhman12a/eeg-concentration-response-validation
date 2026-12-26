@@ -25,6 +25,8 @@ import html
 import json
 from pathlib import Path
 
+from . import runschema
+
 GATE_ORDER = (
     "amplitude_sign",
     "attributable_share",
@@ -146,7 +148,41 @@ def _metric_rows(gate):
     return rows
 
 
-def markdown(result):
+def _threshold_line(gate):
+    threshold = gate.get("threshold")
+    if not threshold:
+        return None
+    origin = gate.get("threshold_origin") or "unrecorded"
+    value = gate.get("threshold_value")
+    if value is None:
+        return "Threshold: `%s` (origin: %s)" % (json.dumps(threshold, sort_keys=True), origin)
+    return "Threshold: `%s` (origin: %s; value %s)" % (
+        json.dumps(threshold, sort_keys=True), origin, number(value))
+
+
+def _input_lines(verification):
+    verification = verification or {"status": "unrecorded", "rows": [],
+                                    "note": "inputs not verified"}
+    lines = ["## Inputs", ""]
+    status = verification["status"]
+    if status == "verified":
+        lines.append("Every file this run recorded still matches its hash.")
+    elif status == "unrecorded":
+        lines.append("Inputs not verified: " + verification.get("note", ""))
+    elif status == "unchecked":
+        lines.append("Input verification was skipped for this render: " + verification.get("note", ""))
+    lines.append("")
+    rows = verification.get("rows") or []
+    if rows:
+        lines.extend(["| file | sha256 | status |", "|---|---|---|"])
+        for row in rows:
+            lines.append("| %s | %s | %s |" % (
+                row.get("path", ""), (row.get("sha256") or "")[:16], row.get("status", "")))
+        lines.append("")
+    return lines
+
+
+def markdown(result, verification=None):
     model = result.get("model") or {}
     lines = ["# Audit run: %s" % model.get("name", "model"), ""]
     if result.get("synthetic_only"):
@@ -172,15 +208,19 @@ def markdown(result):
             lines.extend(["| measurement | value |", "|---|---|"])
             lines.extend(["| %s | %s |" % (k, v) for k, v in rows])
             lines.append("")
-        if gate.get("threshold"):
-            lines.extend(["Threshold: `%s`" % json.dumps(gate["threshold"], sort_keys=True), ""])
+        reason = gate.get("reason") or "not recorded in this run"
+        lines.extend(["Reason: %s" % reason, ""])
+        threshold_line = _threshold_line(gate)
+        if threshold_line:
+            lines.extend([threshold_line, ""])
+    lines.extend(_input_lines(verification))
     lines.extend(["---", "",
                   "Verdicts above are the ones the gates recorded in this run's JSON. "
                   "This document does not re-derive them.", ""])
     return "\n".join(lines) + "\n"
 
 
-def html_document(result):
+def html_document(result, verification=None):
     model = result.get("model") or {}
     title = "Audit run: %s" % model.get("name", "model")
     t = tally(result)
@@ -217,9 +257,28 @@ def html_document(result):
                 parts.append('<tr><td>%s</td><td class="num">%s</td></tr>' % (
                     html.escape(key), html.escape(value)))
             parts.append("</table>")
-        if gate.get("threshold"):
-            parts.append("<p>Threshold: <code>%s</code></p>" % html.escape(
-                json.dumps(gate["threshold"], sort_keys=True)))
+        parts.append("<p>Reason: %s</p>" % html.escape(
+            str(gate.get("reason") or "not recorded in this run")))
+        threshold_line = _threshold_line(gate)
+        if threshold_line:
+            parts.append("<p>%s</p>" % html.escape(threshold_line))
+    verification = verification or {"status": "unrecorded", "rows": [], "note": "inputs not verified"}
+    parts.append("<h2>Inputs</h2>")
+    if verification["status"] == "verified":
+        parts.append("<p>Every file this run recorded still matches its hash.</p>")
+    elif verification["status"] == "unrecorded":
+        parts.append("<p>Inputs not verified: %s</p>" % html.escape(verification.get("note", "")))
+    else:
+        parts.append("<p>Input verification was skipped for this render: %s</p>" % html.escape(
+            verification.get("note", "")))
+    if verification.get("rows"):
+        parts.append("<table><tr><th>file</th><th>sha256</th><th>status</th></tr>")
+        for row in verification["rows"]:
+            parts.append('<tr><td>%s</td><td class="num">%s</td><td>%s</td></tr>' % (
+                html.escape(str(row.get("path", ""))),
+                html.escape(str(row.get("sha256") or "")[:16]),
+                html.escape(str(row.get("status", "")))))
+        parts.append("</table>")
     parts.append("<footer>Verdicts are the ones the gates recorded in this run's JSON; "
                  "this document does not re-derive them. Engineering evidence, not a clinical "
                  "or regulatory claim.</footer>")
@@ -227,7 +286,25 @@ def html_document(result):
     return "\n".join(parts) + "\n"
 
 
-def render_run(run_dir, out_dir=None):
+MD_MARK = "Verdicts above are the ones the gates recorded"
+HTML_MARK = "this document does not re-derive them"
+
+
+def _refuse(out, message):
+    """Refuse, and make sure no earlier document in that directory can pass as current."""
+    stale = []
+    for name, marker in (("report.md", MD_MARK), ("report.html", HTML_MARK)):
+        path = out / name
+        if path.exists() and marker in path.read_text(encoding="utf-8", errors="replace"):
+            path.rename(path.with_name(name + ".stale"))
+            stale.append(str(path.with_name(name + ".stale")))
+    if stale:
+        message += ("\nThe earlier document in %s was renamed %s so it cannot be read as "
+                    "current." % (out, ", ".join(stale)))
+    raise SystemExit(message)
+
+
+def render_run(run_dir, out_dir=None, verify=True, root=None):
     """Render `<run_dir>/gates.json` into Markdown and HTML next to it."""
     run_dir = Path(run_dir)
     gates_path = run_dir / "gates.json"
@@ -239,10 +316,24 @@ def render_run(run_dir, out_dir=None):
     # has a report.md holding its credibility matrix, and a render that silently
     # replaced it would delete evidence.
     out = Path(out_dir) if out_dir else run_dir / "rendered"
+    try:
+        runschema.validate_run(result)
+    except runschema.RunSchemaError as exc:
+        _refuse(out, str(exc))
+    if verify:
+        verification = runschema.verify_inputs(result, root=root or run_dir)
+        if verification["status"] == "mismatch":
+            _refuse(out, "this run's inputs no longer match the files it recorded: "
+                    + "; ".join("%s is %s" % (r["path"], r["status"]) for r in verification["bad"])
+                    + ". The run does not describe the data on disk any more.")
+    else:
+        verification = {"status": "unchecked", "rows": [],
+                        "note": "pass --verify-inputs to check the files this run recorded"}
     out.mkdir(parents=True, exist_ok=True)
     md_path = out / "report.md"
     html_path = out / "report.html"
-    for path, text in ((md_path, markdown(result)), (html_path, html_document(result))):
+    for path, text in ((md_path, markdown(result, verification)),
+                       (html_path, html_document(result, verification))):
         if path.exists() and path.read_text(encoding="utf-8") != text:
             raise SystemExit("%s already holds a different document; pass --out-dir to keep both"
                              % path)

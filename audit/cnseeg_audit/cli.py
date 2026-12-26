@@ -7,7 +7,7 @@ import sys
 import uuid
 from pathlib import Path
 
-from . import __version__, gates, manifest, models, publish, report, synthetic, vv40
+from . import __version__, gates, manifest, models, publish, report, runschema, synthetic, vv40
 
 
 def build_parser():
@@ -47,6 +47,8 @@ def build_parser():
     render = sub.add_parser("render", help="render an existing run directory as Markdown and HTML")
     render.add_argument("--run-dir", required=True, help="a directory holding gates.json, written by demo or run")
     render.add_argument("--out-dir", default=None, help="where to write (default: the run directory)")
+    render.add_argument("--no-verify-inputs", dest="verify_inputs", action="store_false",
+                        help="skip re-hashing the files the run recorded")
     render.add_argument("--json", action="store_true", help="print the written paths as JSON")
 
     example = sub.add_parser("example", help="write a worked customer dataset: an epoch table and two prediction exports")
@@ -183,6 +185,10 @@ def _run(args):
               "provenance": args.provenance, "cases_submitted": submitted,
               "cases_accepted": len(accepted), "cases_rejected": len(rejected)}
     inputs = [args.data] + ([args.predictions] if args.predictions else [])
+    # Record what the run read, so a later render can tell whether the data moved.
+    runschema.annotate(result, inputs=[{"path": str(Path(p).resolve()),
+                                        "sha256": runschema.sha256_file(p)}
+                                       for p in inputs])
     extra = {"rejected_cases": rejected}
     paths = report.write_all(result, matrix, None, out)
     built = manifest.build(run_id, sys.argv, config, inputs=inputs, outputs=list(paths.values()),
@@ -209,7 +215,7 @@ def _run(args):
 
 
 def _render(args):
-    paths = publish.render_run(args.run_dir, args.out_dir)
+    paths = publish.render_run(args.run_dir, args.out_dir, verify=args.verify_inputs)
     tally = paths["tally"]
     if args.json:
         print(json.dumps(paths, indent=2, sort_keys=True))

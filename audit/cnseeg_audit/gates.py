@@ -258,7 +258,7 @@ def run_all(cases, model, benchmark=None, cfg=None, synthetic_only=True):
     if benchmark is not None:
         results["positive_control"] = gate_positive_control(benchmark, cfg)
     passed = sum(1 for r in results.values() if r["status"] == "pass")
-    return {
+    result = {
         "model": model.describe(),
         "config": cfg,
         "synthetic_only": bool(synthetic_only),
@@ -268,3 +268,8 @@ def run_all(cases, model, benchmark=None, cfg=None, synthetic_only=True):
         "summary": {"gates": len(results), "passed": passed,
                     "failed": sum(1 for r in results.values() if r["status"] == "fail")},
     }
+    from . import __version__, runschema
+    runschema.annotate(result,
+                       customer_threshold=(cfg["maintenance_threshold"] != DEFAULTS["maintenance_threshold"]),
+                       harness_version=__version__)
+    return result

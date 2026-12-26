@@ -1,0 +1,155 @@
+"""A run is a document with a version, not a bag of numbers.
+
+A run's JSON is read later, by someone else, possibly by a newer build. Two
+things go wrong when it carries no version:
+
+- a newer build reads an old run's fields under new rules and reports a verdict
+  the old run never reached;
+- a reader cannot tell where a threshold came from, so a default the harness
+  chose looks the same as a tolerance the customer supplied.
+
+So every run this build writes is stamped with a schema version, and every gate
+record carries three things beside its numbers: the status it reached, a reason
+sentence, and the origin of the threshold it was compared against. The renderer
+copies those; it never infers them.
+
+A run without a version, or with a version this build does not know, is refused
+rather than interpreted.
+"""
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+
+SCHEMA_VERSION = "1.0"
+
+SUPPORTED_VERSIONS = ("1.0",)
+
+STATUSES = ("pass", "fail", "indeterminate", "not_assessed")
+
+# Where the threshold each gate compared against comes from. A gate not listed
+# here is stamped "unrecorded", which is honest and shows up in the report.
+THRESHOLD_SOURCE = {
+    "amplitude_sign": "maintenance_threshold",
+    "attributable_share": "maintenance_threshold",
+    "awake_baseline": "maintenance_threshold",
+    "mask_sensitivity": "ratio_band",
+    "lag_sensitivity": "lag_epochs",
+    "positive_control": "null_margin",
+}
+
+REASONS = {
+    "pass": "every measured value met the threshold it was compared against",
+    "fail": "at least one measured value missed the threshold it was compared against",
+    "indeterminate": "the run did not produce enough to decide this gate either way",
+    "not_assessed": "this run does not assess this gate",
+}
+
+
+class RunSchemaError(Exception):
+    """A run that this build must not interpret."""
+
+
+def reason_for(gate):
+    status = gate.get("status")
+    if status not in STATUSES:
+        return "no status was recorded for this gate"
+    return REASONS[status]
+
+
+def origin_for(gate_id, customer_threshold=False):
+    key = THRESHOLD_SOURCE.get(gate_id)
+    if key is None:
+        return "unrecorded"
+    if key == "maintenance_threshold" and customer_threshold:
+        return "customer"
+    return "default"
+
+
+def annotate(result, customer_threshold=False, inputs=None, harness_version=None):
+    """Stamp a fresh run: schema version, harness version, per-gate reason and origin."""
+    config = result.get("config") or {}
+    for gate_id, gate in (result.get("gates") or {}).items():
+        # Idempotent: a second pass (adding input hashes later) must not overwrite
+        # the origin the first pass decided.
+        gate.setdefault("reason", reason_for(gate))
+        gate.setdefault("threshold_origin", origin_for(gate_id, customer_threshold))
+        # The concrete number, not only where it came from: a report that says
+        # "default" without the value hides what the gate actually compared against.
+        key = THRESHOLD_SOURCE.get(gate_id)
+        if key is not None and key in config:
+            gate["threshold_value"] = config[key]
+    result["schema_version"] = SCHEMA_VERSION
+    if harness_version is not None:
+        result["harness_version"] = harness_version
+    if inputs is not None:
+        result["inputs"] = list(inputs)
+    return result
+
+
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def verify_inputs(result, root=None):
+    """Re-hash the files the run says it read. A hash nobody compares is a label."""
+    recorded = result.get("inputs") or []
+    if not recorded:
+        return {"status": "unrecorded", "rows": [],
+                "note": "this run did not record the files it read, so nothing about its "
+                        "inputs was verified"}
+    root = Path(root) if root else Path.cwd()
+    rows = []
+    for item in recorded:
+        path = Path(item.get("path", ""))
+        if not path.is_absolute():
+            path = root / path
+        expected = item.get("sha256") or ""
+        if not path.exists():
+            rows.append({"path": item.get("path"), "status": "missing", "sha256": expected})
+            continue
+        actual = sha256_file(path)
+        rows.append({"path": item.get("path"), "sha256": expected, "actual": actual,
+                     "status": "match" if actual == expected else "mismatch"})
+    bad = [r for r in rows if r["status"] != "match"]
+    return {"status": "mismatch" if bad else "verified", "rows": rows, "bad": bad,
+            "note": "" if not bad else "%d of %d recorded inputs do not match the files on disk"
+            % (len(bad), len(rows))}
+
+
+def validate_run(result):
+    """Refuse a run this build cannot interpret, and name what is missing."""
+    if not isinstance(result, dict) or "gates" not in result:
+        raise RunSchemaError("this file is not a run: it has no gates")
+    version = result.get("schema_version")
+    if version is None:
+        raise RunSchemaError(
+            "this run carries no schema_version, so it predates version %s and this "
+            "build will not guess what its fields meant; render it with the build that "
+            "wrote it, or run it again" % SCHEMA_VERSION)
+    if str(version) not in SUPPORTED_VERSIONS:
+        raise RunSchemaError(
+            "this run's schema version is %r and this build supports %s; refusing it "
+            "rather than reading old fields under new rules"
+            % (version, ", ".join(SUPPORTED_VERSIONS)))
+    return True
+
+
+def problems(result):
+    """Gaps a reader should know about, without refusing the document."""
+    found = []
+    for gate_id, gate in (result.get("gates") or {}).items():
+        if not isinstance(gate, dict):
+            found.append("%s: not a gate record" % gate_id)
+            continue
+        if gate.get("status") not in STATUSES:
+            found.append("%s: no recognised status" % gate_id)
+        if not gate.get("reason"):
+            found.append("%s: no reason recorded" % gate_id)
+        if not gate.get("threshold_origin"):
+            found.append("%s: no threshold origin recorded" % gate_id)
+    return found
