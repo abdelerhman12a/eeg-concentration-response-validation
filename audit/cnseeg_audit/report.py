@@ -114,6 +114,11 @@ def markdown(result, matrix, manifest=None):
             lines.append(stability["statement"] + ".")
         else:
             lines.append("Not assessed: %s." % stability.get("reason"))
+        joint = result.get("joint")
+        if joint:
+            lines.append("")
+            lines.append(joint["statement"] + "." if joint.get("assessed")
+                         else "Pairs not assessed: %s." % joint.get("reason"))
         lines.append("")
     if matrix:
         lines.append("## Credibility matrix")
@@ -212,6 +217,11 @@ def html_document(result, matrix, manifest=None, title=None):
         parts.append("<p>%s</p>" % html.escape(
             stability["statement"] + "." if stability.get("assessed")
             else "Not assessed: %s." % stability.get("reason")))
+        joint = result.get("joint")
+        if joint:
+            parts.append("<p>%s</p>" % html.escape(
+                joint["statement"] + "." if joint.get("assessed")
+                else "Pairs not assessed: %s." % joint.get("reason")))
     if matrix:
         parts.append("<h2>Credibility matrix</h2>")
         parts.append("<p>%s</p>" % html.escape(matrix["framework"]))

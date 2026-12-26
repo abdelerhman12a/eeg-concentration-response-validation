@@ -575,7 +575,7 @@ def leave_one_out(cases, model, cfg=None, benchmark=None, limit=LOO_LIMIT):
                            % (len(units), unit_kind))}
     base = run_all(cases, model, benchmark=benchmark, cfg=cfg, synthetic_only=True,
                    with_per_case=False, with_stability=False)
-    flips, unscored = {}, []
+    flips, unscored, moved = {}, [], {}
     for name, held in units.items():
         held_ids = {c["case_id"] for c in held}
         rest = [c for c in cases if c["case_id"] not in held_ids]
@@ -585,6 +585,12 @@ def leave_one_out(cases, model, cfg=None, benchmark=None, limit=LOO_LIMIT):
         except Exception as exc:  # a removal that cannot be scored is not a flip
             unscored.append({"unit": name, "why": "%s: %s" % (type(exc).__name__, exc)})
             continue
+        base_margin = base["gates"]["attributable_share"]["metrics"].get(
+            "concentration_over_time_explained")
+        rest_margin = again["gates"]["attributable_share"]["metrics"].get(
+            "concentration_over_time_explained")
+        if isinstance(base_margin, (int, float)) and isinstance(rest_margin, (int, float)):
+            moved[name] = abs(float(rest_margin) - float(base_margin))
         for gate_id, gate in again["gates"].items():
             before = base["gates"][gate_id]["status"]
             if gate["status"] != before:
@@ -603,8 +609,58 @@ def leave_one_out(cases, model, cfg=None, benchmark=None, limit=LOO_LIMIT):
         statement = ("every gate that decided anything decided the same way with any single %s "
                      "removed; that rules out dependence on one %s in this table, not stability "
                      "in general" % (unit_kind, unit_kind))
+    order = [name for name, _ in sorted(moved.items(), key=lambda kv: -kv[1])]
     return {"assessed": True, "cases": len(cases), "units": len(units), "unit": unit_kind,
-            "unscored": unscored, "flips": flips, "statement": statement}
+            "unscored": unscored, "flips": flips, "statement": statement,
+            "moved_most": order[:5]}
+
+
+def joint_removal(cases, model, cfg=None, benchmark=None, stability=None, top=5):
+    """Whether a gate needs two units removed at once to change.
+
+    A single removal cannot see two units carrying a verdict together. This tests every pair
+    among the units whose single removal moved the deciding margin most, which is bounded work,
+    and says exactly that: a flip found here is a witness that the verdict needs those units
+    together, and finding none is not evidence of robustness - the search is greedy and shallow.
+    """
+    if not stability or not stability.get("assessed"):
+        return {"assessed": False, "reason": "the single-removal pass did not run"}
+    candidates = stability.get("moved_most") or []
+    if len(candidates) < 2:
+        return {"assessed": False, "reason": "not enough units moved the margin to rank them"}
+    by_unit = {}
+    for case in cases:
+        by_unit.setdefault(case.get("subject_id") or case["case_id"], []).append(case)
+    base = run_all(cases, model, benchmark=benchmark, cfg=cfg, synthetic_only=True,
+                   with_per_case=False, with_stability=False)
+    tested, found = 0, []
+    for i, first in enumerate(candidates):
+        for second in candidates[i + 1:]:
+            drop = {c["case_id"] for c in by_unit[first] + by_unit[second]}
+            rest = [c for c in cases if c["case_id"] not in drop]
+            if len(rest) < 2:
+                continue
+            try:
+                again = run_all(rest, model, benchmark=benchmark, cfg=cfg, synthetic_only=True,
+                                with_per_case=False, with_stability=False)
+            except Exception:
+                continue
+            tested += 1
+            for gate_id, gate in again["gates"].items():
+                before = base["gates"][gate_id]["status"]
+                if gate["status"] != before:
+                    found.append({"units": [first, second], "gate": gate_id,
+                                  "without_them": gate["status"], "with_them": before})
+    if found:
+        first = found[0]
+        statement = ("the verdict needs two units together: %s turns %s if %s and %s are both "
+                     "removed" % (first["gate"], first["without_them"], first["units"][0],
+                                  first["units"][1]))
+    else:
+        statement = ("a greedy search over %d pairs, among the units whose single removal moved "
+                     "the margin most, found no pair that flips a gate; that is not evidence the "
+                     "verdict survives two removals" % tested)
+    return {"assessed": True, "pairs_tested": tested, "found": found, "statement": statement}
 
 
 def run_all(cases, model, benchmark=None, cfg=None, synthetic_only=True, with_per_case=True,
@@ -636,6 +692,9 @@ def run_all(cases, model, benchmark=None, cfg=None, synthetic_only=True, with_pe
     }
     if with_stability:
         result["stability"] = leave_one_out(cases, model, cfg=cfg, benchmark=benchmark)
+        if result["stability"].get("assessed"):
+            result["joint"] = joint_removal(cases, model, cfg=cfg, benchmark=benchmark,
+                                            stability=result["stability"])
     if with_per_case and len(cases) > 1:
         result["per_case"] = per_case(cases, model, cfg=cfg, benchmark=benchmark)
         result["disagreements"] = disagreements(result["per_case"])

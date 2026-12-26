@@ -108,3 +108,20 @@ def test_stability_removes_subjects_not_just_cases():
     names = [f["unit"] for found in stability["flips"].values() for f in found]
     assert all(name.startswith("S") for name in names), names
     assert "of 3 subjects" in stability["statement"]
+
+
+def test_a_pair_that_carries_a_verdict_together_is_named():
+    """Round 53: single removals cannot see two units carrying a verdict together."""
+    benchmark, cases = cohort()
+    cases = [dict(c) for c in cases]
+    for index, case in enumerate(cases):
+        case["subject_id"] = "S%d" % (index + 1)
+    # Two units are the only ones that hold the margin up; removing either alone leaves it up.
+    cases[0]["observed"] = cases[0]["observed"] * 0.05
+    cases[1]["observed"] = cases[1]["observed"] * 0.05
+    result = gates.run_all(cases, models.EmaxModel(ec50=1.8, hill=2.5, amp=6.0),
+                           benchmark=benchmark, synthetic_only=True, with_stability=True)
+    joint = result["joint"]
+    assert joint["assessed"] is True
+    assert joint["pairs_tested"] > 0
+    assert "not evidence the verdict survives two removals" in joint["statement"] or joint["found"]
