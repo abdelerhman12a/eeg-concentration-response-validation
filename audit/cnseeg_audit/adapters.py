@@ -150,6 +150,7 @@ class TimeKeyedPredictionModel:
         self._times = sorted({when for points in self._points.values() for when, _ in points})
         self.tolerance = tolerance if tolerance is not None else self._default_tolerance()
         self._bound = {}
+        self._residuals = {}
 
     def _default_tolerance(self):
         """Half the export's own median spacing: near enough for rounding, not for a shift."""
@@ -159,19 +160,31 @@ class TimeKeyedPredictionModel:
         spacings = spacings[spacings > 0]
         if spacings.size == 0:
             return 0.0
-        return float(np.median(spacings)) / 2.0
+        # A quarter of the spacing: comfortably inside a grid, and never equal to the
+        # point where a prediction sits halfway between two epochs.
+        return float(np.median(spacings)) / 4.0
 
     def describe(self):
         return {"name": self.name, "kind": self.kind, "cases": len(self._points),
                 "time_tolerance_seconds": self.tolerance,
+                "max_alignment_residual_seconds": (max(self._residuals.values())
+                                                   if self._residuals else None),
                 "matched_by": "timestamp, not row order"}
 
     def reset(self):
         self._bound = {}
+        self._residuals = {}
 
     def bind(self, case_id, times):
         """Match this case's epochs to the export once, and refuse anything ambiguous."""
         times = np.asarray(times, dtype=float)
+        if times.size > 1:
+            spacing = float(np.median(np.diff(np.sort(times))))
+            if spacing > 0 and self.tolerance >= spacing / 2.0:
+                raise ValueError(
+                    "case %r: a tolerance of %gs against epochs %.3fs apart would let one "
+                    "prediction answer for a neighbouring epoch. The tolerance must be below half "
+                    "the epoch spacing (%gs)." % (case_id, self.tolerance, spacing, spacing / 2.0))
         points = self._points.get(case_id)
         if not points:
             raise ValueError("no predictions for case %r in %s" % (case_id, self.path))
@@ -186,21 +199,26 @@ class TimeKeyedPredictionModel:
                 "from %.3fs to %.3fs. Matching these would pair epochs with the wrong prediction."
                 % (case_id, times.min(), times.max(), export_times.min(), export_times.max()))
         matched = np.empty(times.size, dtype=float)
+        residuals = []
         for position, when in enumerate(times):
             gaps = np.abs(export_times - when)
             nearest = int(np.argmin(gaps))
             if gaps[nearest] > self.tolerance:
+                unused = int(np.sum(gaps > self.tolerance))
                 raise ValueError(
                     "case %r: no prediction within %gs of the epoch at t=%.3fs (nearest is %.3fs "
-                    "away). Filling it from a neighbour would invent a prediction."
-                    % (case_id, self.tolerance, when, float(gaps[nearest])))
+                    "away), and %d export row(s) are left unmatched. Filling it from a neighbour "
+                    "would invent a prediction."
+                    % (case_id, self.tolerance, when, float(gaps[nearest]), unused))
             if np.sum(gaps <= self.tolerance) > 1:
                 raise ValueError(
                     "case %r: %d predictions fall within %gs of the epoch at t=%.3fs, so there is "
                     "no single prediction for it."
                     % (case_id, int(np.sum(gaps <= self.tolerance)), self.tolerance, when))
             matched[position] = values[nearest]
+            residuals.append(float(gaps[nearest]))
         self._bound[case_id] = matched
+        self._residuals[case_id] = max(residuals) if residuals else 0.0
         return matched
 
     def covers(self, case_id, n_epochs):

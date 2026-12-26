@@ -184,8 +184,13 @@ harness matches each epoch to a prediction by timestamp, not by row order. A
 re-sorted, offset or short export paired by row order returns a plausible wrong
 number, and that is the ordinary case in the wild.
 
-- The tolerance is half the export's own median spacing unless `--time-tolerance`
-  sets it, and the command prints which tolerance it used.
+- The tolerance is a quarter of the export's own median spacing unless
+  `--time-tolerance` sets it, and the command prints which tolerance it used. A
+  tolerance at or above half the epoch spacing is refused, because then one
+  prediction could answer for a neighbouring epoch.
+- After a successful match the command prints the largest gap between an epoch and
+  the prediction it received, so a clock origin that is off by a fraction of an
+  epoch is visible rather than assumed away.
 - Refused: an epoch with no prediction inside the tolerance (named by its time), two
   predictions inside the tolerance of one epoch, and an export whose time range does
   not cover the table's. Filling any of those from a neighbour would invent a

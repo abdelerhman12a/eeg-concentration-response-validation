@@ -234,6 +234,12 @@ def _run(args):
         raise SystemExit("every case was rejected:\n- " + "\n- ".join(
             "%s: %s" % (r["case_id"], "; ".join(r["problems"])) for r in rejected))
 
+    if isinstance(model, adapters.TimeKeyedPredictionModel):
+        residual = model.describe()["max_alignment_residual_seconds"]
+        if residual is not None:
+            print("note: every epoch was matched; the largest gap between an epoch and its "
+                  "prediction was %.6fs" % residual)
+
     cfg = {}
     if args.threshold is not None:
         cfg["maintenance_threshold"] = args.threshold
