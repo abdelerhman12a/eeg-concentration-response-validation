@@ -301,7 +301,13 @@ def _epochs(args):
     context_path = Path(str(args.out) + ".context.json")
     context_path.write_text(json.dumps(
         dosing.acquisition_context(data, band=args.band, relative=args.relative,
-                                   epoch_seconds=args.epoch_seconds),
+                                   epoch_seconds=args.epoch_seconds,
+                                   sources=[
+                                       {"role": "recording", "path": str(Path(args.file).resolve()),
+                                        "sha256": runschema.sha256_file(args.file)},
+                                       {"role": "dosing", "path": str(Path(args.dosing).resolve()),
+                                        "sha256": runschema.sha256_file(args.dosing)},
+                                   ]),
         indent=2, sort_keys=True) + "\n")
     dropped = 0.0
     if args.allow_tail:

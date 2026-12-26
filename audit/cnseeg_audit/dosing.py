@@ -161,7 +161,7 @@ def build_epochs(samples, sampling_rate_hz, dosing_points, epoch_seconds, case_i
     return rows
 
 
-def acquisition_context(data, band=None, relative=False, epoch_seconds=None):
+def acquisition_context(data, band=None, relative=False, epoch_seconds=None, sources=None):
     """What a later reader needs before comparing this table with another."""
     header = data["header"]
     signal = next((row for row in header["signals"] if row["label"] == data["channel"]), {})
@@ -179,6 +179,9 @@ def acquisition_context(data, band=None, relative=False, epoch_seconds=None):
         "spectral_settings": ({"window": "hann", "segment_seconds": spectral.SEGMENT_SECONDS,
                                "overlap": spectral.OVERLAP} if band else None),
         "concentration": "interpolated from a dosing record at each epoch midpoint",
+        # The raw files, not only the table built from them: a hash chain that starts at
+        # the intermediate says nothing about the recording it came from.
+        "sources": list(sources or []),
     }
 
 

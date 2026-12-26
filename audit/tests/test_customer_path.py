@@ -120,3 +120,37 @@ def test_the_customer_path_holds_together(tmp_path):
     extracted = json.loads((reviewer / "gates.json").read_text())
     assert extracted["acquisition"]["band"] == "alpha"
     assert "## Acquisition" in (reviewer / "report.md").read_text()
+
+
+def test_a_changed_recording_under_a_finished_run_is_caught(tmp_path):
+    """The hash chain must reach the raw recording, not stop at the epoch table."""
+    fs = 256.0
+    time = np.arange(0, 120.0, 1.0 / fs)
+    recording = write_edf(tmp_path / "recording.edf", 20.0 * np.sin(2 * np.pi * 10.0 * time), fs=fs)
+    dosing = tmp_path / "dosing.csv"
+    dosing.write_text("time_s,concentration\n" + "\n".join(
+        "%g,%g" % (second, 0.2 + 1.6 * second / 120.0) for second in range(0, 121, 5)) + "\n")
+    epochs = tmp_path / "epochs.csv"
+    cli("epochs", "--file", recording, "--channel", "EEG Fpz-Cz", "--dosing", dosing,
+        "--epoch-seconds", "4", "--band", "alpha", "--out", epochs)
+    context = Path(str(epochs) + ".context.json")
+    assert json.loads(context.read_text())["sources"][0]["role"] == "recording"
+
+    rows = epochs.read_text().strip().splitlines()[1:]
+    predictions = tmp_path / "predictions.csv"
+    lines = ["case_id,t,prediction"]
+    for row in rows:
+        case_id, t, ce = row.split(",")[:3]
+        lines.append("%s,%s,%.6f" % (case_id, t, 2.0 + 8.0 * float(ce) / (1.0 + float(ce))))
+    predictions.write_text("\n".join(lines) + "\n")
+
+    run = tmp_path / "run"
+    cli("run", "--data", epochs, "--predictions", predictions, "--context", context,
+        "--out", run, expect=None)
+    cli("verify", "--run-dir", run)
+
+    # the recording changes after the table was built: the run no longer describes it
+    write_edf(recording, 20.0 * np.sin(2 * np.pi * 6.0 * time), fs=fs)
+    proc = cli("verify", "--run-dir", run, expect=2)
+    assert "raw inputs have changed" in proc.stderr
+    assert "recording" in proc.stderr

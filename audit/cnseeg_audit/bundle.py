@@ -155,11 +155,20 @@ def build_bundle(run_dir, out_path=None, include_inputs=False, root=None):
     entries.append(("verify.json", (json.dumps(_sanitise(replayed), indent=2, sort_keys=True,
                                                default=str) + "\n").encode("utf-8")))
     if include_inputs:
-        for item in result.get("inputs") or []:
+        # The run's own inputs, and the raw files its epoch table was built from: an
+        # archive that carries only the intermediate cannot show the recording behind it.
+        wanted = list(result.get("inputs") or [])
+        wanted += list((result.get("acquisition") or {}).get("sources") or [])
+        seen = {name for name, _ in entries}
+        for item in wanted:
             path = Path(item["path"])
             if not path.is_absolute():
                 path = root / path
-            entries.append(("inputs/" + path.name, path.read_bytes()))
+            name = "inputs/" + path.name
+            if name in seen or not path.exists():
+                continue
+            seen.add(name)
+            entries.append((name, path.read_bytes()))
 
     # Rendered documents come from the run, so a bundle cannot hold a report the run
     # would not produce. Render into a scratch copy and compare.

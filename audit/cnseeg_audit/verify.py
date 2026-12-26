@@ -210,6 +210,20 @@ def verify_run(run_dir, root=None, inputs_dir=None):
         result = dict(result)
         result["inputs"] = [dict(item, path=str(resolve_recorded(item.get("path", ""), root, inputs_dir)))
                             for item in (result.get("inputs") or [])]
+    sources = ((result.get("acquisition") or {}).get("sources") or [])
+    if sources:
+        stale = []
+        for item in sources:
+            path = resolve_recorded(item.get("path", ""), root, inputs_dir)
+            if not path.exists():
+                stale.append("%s is missing" % item.get("role", path.name))
+            elif runschema.sha256_file(path) != item.get("sha256"):
+                stale.append("%s no longer matches the hash recorded when the table was built"
+                             % item.get("role", path.name))
+        if stale:
+            raise runschema.RunSchemaError(
+                "this run's raw inputs have changed since the epoch table was built: "
+                + "; ".join(stale))
     inputs = runschema.verify_inputs(result, root=root)
     if inputs["status"] == "mismatch":
         raise runschema.RunSchemaError(
@@ -217,6 +231,9 @@ def verify_run(run_dir, root=None, inputs_dir=None):
             + "; ".join("%s is %s" % (r["path"], r["status"]) for r in inputs["bad"]))
 
     fresh, notes = rebuild(result, manifest, root, inputs_dir)
+    # The acquisition context is an input the run recorded, not a value the gates compute;
+    # what is checked is the raw files behind it, above.
+    fresh["acquisition"] = result.get("acquisition")
     drift = compare(result, fresh)
     return {
         "reproduced": not drift,
