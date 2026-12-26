@@ -324,12 +324,21 @@ def _record_refusal(out, reason, data=None):
         return []
     stale = sorted(p.name for p in path.iterdir() if p.name in RUN_ARTEFACTS)
     moved = []
+    aside_rel = None
     if stale:
         # Naming a stale pass in a marker is not enough: CI and reviewers open gates.json and
         # report.md, not the marker. The earlier run's files are moved aside, not deleted, so a
-        # reader cannot pick up yesterday's verdict at today's path.
-        aside = path / SUPERSEDED_DIR
-        aside.mkdir(exist_ok=True)
+        # reader cannot pick up yesterday's verdict at today's path. Each refusal gets its own
+        # folder: a fixed one would overwrite the first quarantine on a third use, or nest.
+        import datetime as _dt
+        stamp = _dt.datetime.now(_dt.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        aside = path / SUPERSEDED_DIR / stamp
+        suffix = 1
+        while aside.exists():
+            suffix += 1
+            aside = path / SUPERSEDED_DIR / ("%s-%d" % (stamp, suffix))
+        aside.mkdir(parents=True)
+        aside_rel = aside.relative_to(path).as_posix()
         for name in stale:
             try:
                 (path / name).replace(aside / name)
@@ -338,11 +347,11 @@ def _record_refusal(out, reason, data=None):
                 pass
     payload = {"state": "refused", "exit_code": EXIT_REFUSED, "reason": reason,
                "data": str(data) if data else None, "stale_artefacts": stale,
-               "superseded_dir": SUPERSEDED_DIR if moved else None,
+               "superseded_dir": aside_rel if moved else None,
                "moved_aside": moved,
                "statement": ("this run was refused before any gate ran; anything an earlier run "
                              "left here has been moved to %s and does not describe this input"
-                             % SUPERSEDED_DIR if moved else
+                             % aside_rel if moved else
                              "this run was refused before any gate ran")}
     try:
         (path / REFUSAL_MARKER).write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n")

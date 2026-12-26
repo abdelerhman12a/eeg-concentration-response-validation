@@ -113,6 +113,37 @@ def test_a_refused_rerun_does_not_leave_yesterdays_pass(tmp_path):
     # Naming the leftovers is not enough: yesterday's verdict must not sit at today's path.
     assert not (run_dir / "gates.json").exists()
     assert not (run_dir / "report.md").exists()
-    assert (run_dir / "superseded-by-refusal" / "gates.json").exists()
+    assert (run_dir / marker["superseded_dir"] / "gates.json").exists()
     assert "gates.json" in marker["moved_aside"]
-    assert marker["superseded_dir"] == "superseded-by-refusal"
+    assert marker["superseded_dir"].startswith("superseded-by-refusal/")
+
+
+def test_a_third_use_of_the_directory_keeps_both_quarantines(tmp_path):
+    """Round 49, all three: a fixed quarantine folder overwrites or nests on a second refusal."""
+    out = example(tmp_path, 6)
+    run_dir = tmp_path / "reused"
+    broken = tmp_path / "broken.csv"
+    broken.write_text("case_id,t,observed\nA,1,2\n")
+
+    def good(name):
+        return cli("run", "--clock-uncertainty", "0", "--data", str(out / "epochs.csv"),
+                   "--predictions", str(out / "predictions.csv"), "--out", str(run_dir),
+                   "--provenance", "customer", "--threshold", "0.02")
+
+    def refused():
+        return cli("run", "--clock-uncertainty", "0", "--data", str(broken), "--amplitude", "6",
+                   "--out", str(run_dir), "--provenance", "customer")
+
+    assert good("first").returncode == 0
+    assert refused().returncode == 2
+    first = json.loads((run_dir / "refused.json").read_text())["superseded_dir"]
+    assert good("second").returncode == 0
+    assert refused().returncode == 2
+    second = json.loads((run_dir / "refused.json").read_text())["superseded_dir"]
+
+    assert first != second, "each refusal needs its own folder"
+    for folder in (first, second):
+        assert (run_dir / folder / "gates.json").exists()
+    assert not (run_dir / "gates.json").exists()
+    # nothing nested itself inside an earlier quarantine
+    assert not (run_dir / first / "superseded-by-refusal").exists()
