@@ -1,8 +1,18 @@
 """Map gate results onto an ASME V&V 40 style credibility matrix.
 
-This is an engineering map, not a regulatory claim. Each gate is evidence for
-one credibility factor; the achieved level says how much of that factor the
-run actually covers. Nothing here asserts that a model is validated.
+Two things this module refuses to do, both for the same reason: a credibility
+matrix that overclaims is worse than no matrix at all.
+
+1. It does not grade a gate's *outcome* as credibility. In V&V 40 a credibility
+   factor records the rigor of an activity; whether the model passed is a
+   separate fact. Both are reported, in separate fields.
+2. It does not assess validation or applicability from synthetic evidence. Those
+   depend on the buyer's context of use and model-risk tier. Without a context of
+   use supplied by the customer they are `not_assessed`, not "level 0 because we
+   failed", and not "level 3 because our tests passed".
+
+The matrix carries no overall credibility verdict. It reports coverage of the
+evidence the harness can produce.
 """
 from __future__ import annotations
 
@@ -11,30 +21,34 @@ FACTORS = {
         "label": "Code verification",
         "vv40_reference": "ASME V&V 40-2018, code verification",
         "question": "Is the implementation correct as software?",
+        "needs_context_of_use": False,
     },
     "verification": {
-        "label": "Solution verification and positive control",
-        "vv40_reference": "ASME V&V 40-2018, verification; analytical/synthetic benchmark",
+        "label": "Verification and positive control",
+        "vv40_reference": "ASME V&V 40-2018, verification; analytical and benchmark evidence",
         "question": "Does the harness pass a case with a known answer and refuse a null?",
+        "needs_context_of_use": False,
     },
     "validation": {
         "label": "Validation against measured effect",
         "vv40_reference": "ASME V&V 40-2018, validation",
         "question": "Does the model reproduce the measured effect that is attributable to the drug?",
+        "needs_context_of_use": True,
     },
     "uncertainty": {
         "label": "Uncertainty quantification",
         "vv40_reference": "ASME V&V 40-2018, uncertainty quantification",
         "question": "Does a preprocessing or pharmacokinetic choice move the answer more than the effect?",
+        "needs_context_of_use": False,
     },
     "applicability": {
         "label": "Applicability and validity boundary",
         "vv40_reference": "ASME V&V 40-2018, applicability; context of use",
         "question": "Where does the claim stop holding?",
+        "needs_context_of_use": True,
     },
 }
 
-# Which gate is evidence for which factor, and at what achieved level a pass buys.
 EVIDENCE = {
     "amplitude_sign": ("validation", 2),
     "attributable_share": ("validation", 3),
@@ -44,13 +58,21 @@ EVIDENCE = {
     "awake_baseline": ("applicability", 1),
 }
 
+ACTIVITIES = {
+    "code_verification": "unit and contract tests in the repository, run on every step",
+    "verification": "a synthetic benchmark with a known answer and a null arm",
+    "validation": "measurement of the attributable share on the customer's data",
+    "uncertainty": "perturbation of the preprocessing mask and the regressor lag",
+    "applicability": "statement of the concentration range and sample the run covers",
+}
 
-def build_matrix(result):
-    """Turn a gate result set into a credibility matrix."""
+
+def build_matrix(result, context_of_use=None):
+    """Build the matrix. `context_of_use` is the customer's question of interest."""
     factors = {}
     for key, meta in FACTORS.items():
         evidence = []
-        for gate_id, (factor, level) in EVIDENCE.items():
+        for gate_id, (factor, rigor) in EVIDENCE.items():
             if factor != key:
                 continue
             gate = result["gates"].get(gate_id)
@@ -58,33 +80,51 @@ def build_matrix(result):
                 continue
             evidence.append({
                 "gate": gate_id,
-                "status": gate["status"],
-                "achieved_level": level if gate["status"] == "pass" else 0,
-                "claimed_level": level,
+                "gate_outcome": gate["status"],
+                "activity_rigor": rigor,
+                "rigor_note": ACTIVITIES[key],
             })
-        achieved = max([e["achieved_level"] for e in evidence], default=0)
+
+        needs_cou = meta["needs_context_of_use"]
+        assessed = (not needs_cou) or bool(context_of_use)
+        rigor = max([e["activity_rigor"] for e in evidence], default=0) if assessed else 0
+        passed = [e for e in evidence if e["gate_outcome"] == "pass"]
+
         factors[key] = {
             "label": meta["label"],
             "vv40_reference": meta["vv40_reference"],
             "question": meta["question"],
+            "assessment_status": "assessed" if assessed else "not_assessed",
+            "not_assessed_reason": None if assessed else "requires a context of use supplied by the customer",
+            "activity_rigor": rigor if assessed else None,
+            "activity_note": ACTIVITIES[key] if assessed else None,
             "evidence": evidence,
-            "achieved_level": achieved,
-            "max_level": max([e["claimed_level"] for e in evidence], default=0),
+            "gates_passed": len(passed),
+            "gates_total": len(evidence),
         }
-    overall = sum(f["achieved_level"] for f in factors.values())
-    ceiling = sum(f["max_level"] for f in factors.values())
+
+    coverage = sum(f["activity_rigor"] or 0 for f in factors.values())
+    ceiling = sum(max([e["activity_rigor"] for e in f["evidence"]], default=0) for f in factors.values())
+    if coverage > ceiling:
+        raise ValueError("coverage %d exceeds ceiling %d" % (coverage, ceiling))
+
     return {
-        "framework": "ASME V&V 40-2018 style credibility matrix (engineering map, not a regulatory submission)",
+        "framework": "ASME V&V 40-2018 style credibility matrix (engineering evidence map, not a regulatory submission and not a credibility verdict)",
         "model": result.get("model"),
         "cases": result.get("cases"),
+        "context_of_use": context_of_use,
         "factors": factors,
-        "score": {"achieved": overall, "ceiling": ceiling},
+        "coverage": {
+            "achieved": coverage,
+            "ceiling": ceiling,
+            "note": "coverage counts the rigor of the activities performed; it is not a credibility score",
+        },
         "boundary": _boundary(result),
     }
 
 
 def _boundary(result):
-    """The validity boundary the run itself establishes."""
+    """The validity boundary the run itself establishes, in the run's own numbers."""
     gates = result["gates"]
     notes = []
     share = gates.get("attributable_share", {}).get("metrics", {}).get("median_share_of_raw")
@@ -92,11 +132,15 @@ def _boundary(result):
         notes.append("the raw swing is %.0f per cent concentration-following, so a raw target overstates the drug effect" % (100.0 * share))
     mask = gates.get("mask_sensitivity", {}).get("metrics", {})
     if mask.get("epoch_attrition") is not None:
-        notes.append("a stricter maintenance threshold moves the epoch count by %.0f per cent" % (100.0 * mask["epoch_attrition"]))
+        notes.append("a stricter maintenance threshold moves the epoch count by %.0f per cent and the share by %.3f" % (
+            100.0 * mask["epoch_attrition"], mask.get("worst_share_change") or 0.0))
     lag = gates.get("lag_sensitivity", {}).get("metrics", {})
     if lag.get("share_retained") is not None:
-        notes.append("a %d-epoch lag leaves %.0f per cent of the attributable share" % (lag.get("lag_epochs", 0), 100.0 * lag["share_retained"]))
+        notes.append("a %d-epoch lag leaves %.0f per cent of the attributable share" % (
+            lag.get("lag_epochs", 0), 100.0 * lag["share_retained"]))
     pc = gates.get("positive_control", {}).get("metrics", {})
     if pc.get("null_floor") is not None:
         notes.append("the null arm recovers %.2f, which is the detection floor of this run" % pc["null_floor"])
+    if pc.get("detection_limit_share") is not None:
+        notes.append("the lowest designed share this run could detect is %.2f" % pc["detection_limit_share"])
     return {"statements": notes}
