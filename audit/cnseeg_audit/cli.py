@@ -280,7 +280,14 @@ def _run(args):
             print("note: %s is marked synthetic, so the run is recorded as synthetic evidence" % marker)
             args.provenance = "synthetic"
 
-    cases = adapters.load_cases(args.data)
+    try:
+        cases = adapters.load_cases(args.data)
+    except (ValueError, OSError) as exc:
+        # A customer's first table is where this tool meets real data: a raw traceback
+        # tells them the software broke, when what happened is that their file said
+        # something the harness will not guess at.
+        print(str(exc), file=sys.stderr)
+        return 2
     submitted = len(cases)
     if args.predictions:
         # A time column means the export is keyed by time, so it is matched by time.
