@@ -11,6 +11,7 @@ customer adapter produces it.
 | column | unit | required | meaning |
 |---|---|---|---|
 | `case_id` | string | yes | one recording, one subject; never reused across subjects |
+| `subject_id` | string | no | the person the case belongs to. When the column is present the interval gates resample subjects instead of case IDs and quote coverage for the number of subjects, because one person split across several case IDs would otherwise count as several people. A case whose rows name two subjects is refused |
 | `t` | seconds | yes | epoch centre, strictly increasing within a case |
 | `ce` | ug/mL (propofol) or vol% (volatile) | yes | the concentration the model was driven by, at the epoch |
 | `observed` | dB | yes | the measured effect: the band power or index under audit, in dB |

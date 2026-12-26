@@ -103,16 +103,42 @@ def gate_amplitude_sign(rows, cfg):
 INTERVAL_COVERAGE = {2: 0.53, 3: 0.80, 4: 0.97, 5: 0.97, 6: 0.90, 8: 0.83, 12: 0.87, 20: 0.90}
 
 
-def interval_note(case_count):
-    """What the interval actually covers at this many cases, or that it was not measured."""
-    if case_count in INTERVAL_COVERAGE:
+def grouping_note(cases):
+    """Who the interval's units are, when the table says.
+
+    A customer can split one subject's epochs across several case IDs. Each ID is then a case
+    to the gates, the interval narrows, and the coverage sentence quotes a case count that is
+    not a count of people. When the table carries a subject column the gates resample subjects
+    instead, and this says so.
+    """
+    ids = [c.get("case_id") for c in cases]
+    subjects = [c.get("subject_id") for c in cases]
+    named = [s for s in subjects if s]
+    if not named:
+        return None
+    if len(named) < len(ids):
+        return ("%d case ID(s) where %d carry a subject and %d do not; the grouping is "
+                "customer-declared" % (len(ids), len(named), len(ids) - len(named)))
+    distinct = sorted(set(named))
+    if len(distinct) < len(ids):
+        return ("%d case ID(s) across %d subject(s); resampling is by subject, so the interval "
+                "and its coverage are quoted for the %d subjects, not the %d case IDs"
+                % (len(ids), len(distinct), len(distinct), len(ids)))
+    return "%d case ID(s) across %d subject(s)" % (len(ids), len(distinct))
+
+
+def interval_note(case_count, units=None):
+    """What the interval actually covers at this many independent units, or that it was not
+    measured."""
+    count = case_count if units is None else units
+    if count in INTERVAL_COVERAGE:
         return ("a resampling interval over %d case(s); measured coverage at this case count "
-                "is %.0f%%, not the nominal 95%%" % (case_count, 100 * INTERVAL_COVERAGE[case_count]))
+                "is %.0f%%, not the nominal 95%%" % (count, 100 * INTERVAL_COVERAGE[count]))
     return ("a resampling interval over %d case(s); coverage at this case count was not "
-            "measured" % case_count)
+            "measured" % count)
 
 
-def _bootstrap_bounds(values, draws=2000, alpha=0.05, seed=0):
+def _bootstrap_bounds(values, draws=2000, alpha=0.05, seed=0, units=None):
     """A deterministic interval for the median, from the cases the run actually has.
 
     A comparison that decides a verdict on a margin should say how sure it is of that
@@ -127,6 +153,19 @@ def _bootstrap_bounds(values, draws=2000, alpha=0.05, seed=0):
         # zero width and would read as certainty, which is the opposite of what it is.
         return (float("nan"), float("nan"))
     rng = np.random.default_rng(seed)
+    if units is not None:
+        # Resample whole subjects: drawing two case IDs of one person as if they were two
+        # people is what makes a split subject look like a bigger cohort.
+        clusters = {}
+        for value, unit in zip(values, units):
+            clusters.setdefault(unit, []).append(value)
+        keys = list(clusters)
+        if len(keys) < values.size:
+            picked = rng.integers(0, len(keys), size=(draws, len(keys)))
+            medians = np.array([np.median([v for k in row for v in clusters[keys[k]]])
+                                for row in picked])
+            return (float(np.quantile(medians, alpha / 2)),
+                    float(np.quantile(medians, 1 - alpha / 2)))
     medians = np.median(rng.choice(values, size=(draws, values.size), replace=True), axis=1)
     return (float(np.quantile(medians, alpha / 2)), float(np.quantile(medians, 1 - alpha / 2)))
 
@@ -159,8 +198,9 @@ def gate_attributable_share(rows, cfg, cases=None, model=None):
     # that follows the clock can land inside the band the whole way. The gate therefore
     # also asks which of the two explains the model's own predictions better.
     margin = float("nan")
+    margins = []
+    units = []
     if cases and model is not None:
-        margins = []
         for case in cases:
             mask = maintenance_mask(case["ce"], cfg["maintenance_threshold"]) & artifact_mask(
                 case["observed"], cfg["artifact_k"])
@@ -173,8 +213,10 @@ def gate_attributable_share(rows, cfg, cases=None, model=None):
             explained_by_time = _explained_by(index.astype(float), predicted)
             if np.isfinite(explained_by_ce) and np.isfinite(explained_by_time):
                 margins.append(explained_by_ce - explained_by_time)
+                units.append(case.get("subject_id") or case["case_id"])
         margin = float(np.median(margins)) if margins else float("nan")
-    share_low, share_high = _bootstrap_bounds(margins)
+    share_low, share_high = _bootstrap_bounds(
+        margins, units=units if len(set(units)) < len(units) else None)
     estimable = bool(np.isfinite(share_low) and np.isfinite(share_high))
     follows_time = bool(estimable and share_high <= cfg["share_time_margin"])
     indistinguishable = bool(estimable
@@ -203,7 +245,8 @@ def gate_attributable_share(rows, cfg, cases=None, model=None):
             "ratio_to_attributable": ratio,
             "concentration_over_time_explained": margin,
             "margin_low": share_low, "margin_high": share_high,
-            "interval_note": interval_note(len(margins)),
+            "interval_note": interval_note(len(margins), units=len(set(units)) or None),
+            "grouping": grouping_note(cases),
         },
         "threshold": {"ratio_band": [lo, hi],
                       "min_concentration_over_time": cfg["share_time_margin"]},
@@ -260,6 +303,7 @@ def gate_lag_sensitivity(cases, model, cfg):
     # tracks something highly correlated with the real one, and on a slow ramp the share
     # survives either way. So the gate also asks which of the two the model follows.
     margins = []
+    units = []
     for case in cases:
         mask = maintenance_mask(case["ce"], cfg["maintenance_threshold"]) & artifact_mask(case["observed"], cfg["artifact_k"])
         ce = case["ce"][mask]
@@ -271,6 +315,7 @@ def gate_lag_sensitivity(cases, model, cfg):
             borrowed = float(np.corrcoef(pred, lag(ce, cfg["lag_epochs"]))[0, 1])
         if np.isfinite(own) and np.isfinite(borrowed):
             margins.append(own - borrowed)
+            units.append(case.get("subject_id") or case["case_id"])
     margin = float(np.median(margins)) if margins else float("nan")
     share_base = _median(base, "share")
     share_lag = float(np.median(lagged)) if lagged else float("nan")
@@ -278,7 +323,8 @@ def gate_lag_sensitivity(cases, model, cfg):
     status = "pass" if (np.isfinite(kept) and kept >= cfg["lag_share_fraction"]) else "fail"
     if not base or not lagged:
         status = "indeterminate"
-    lag_low, lag_high = _bootstrap_bounds(margins)
+    lag_low, lag_high = _bootstrap_bounds(
+        margins, units=units if len(set(units)) < len(units) else None)
     estimable = bool(np.isfinite(lag_low) and np.isfinite(lag_high))
     follows_lag = bool(estimable and lag_high <= cfg["lag_separation_margin"])
     reason = ("the model's predictions follow a lagged concentration at least as closely as "
@@ -303,7 +349,8 @@ def gate_lag_sensitivity(cases, model, cfg):
                     "share_retained": kept, "lag_epochs": cfg["lag_epochs"],
                     "tracks_observed_over_lagged": margin,
                     "margin_low": lag_low, "margin_high": lag_high,
-                    "interval_note": interval_note(len(margins))},
+                    "interval_note": interval_note(len(margins), units=len(set(units)) or None),
+                    "grouping": grouping_note(cases)},
         "threshold": {"min_share_retained": cfg["lag_share_fraction"],
                       "min_margin_over_lagged": cfg["lag_separation_margin"]},
         "reason": reason,

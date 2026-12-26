@@ -187,7 +187,9 @@ error no gate would catch.
 
 `dosing.csv` needs a time column (`time_s`, `t`, `seconds`) and a concentration
 column (`ce`, `concentration`, `cp`). The table it writes is the one `run` reads:
-`case_id, t, ce, observed, artifact`.
+`case_id, t, ce, observed, artifact`. Add a `subject_id` column and the interval
+gates resample people instead of case IDs, which is the difference between an
+interval quoted for four cases and one quoted for the two people they came from.
 
 - `observed` is the epoch's root-mean-square amplitude in the channel's own units,
   and `artifact` is the harness's own outlier rule across the case, so an epoch

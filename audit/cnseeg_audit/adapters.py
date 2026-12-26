@@ -12,6 +12,10 @@ from pathlib import Path
 import numpy as np
 
 REQUIRED = ("case_id", "t", "ce", "observed")
+# Optional, and the difference between an honest interval and a flattering one: the same
+# subject's rows split across several case IDs counts as several cases unless the table says
+# who is who.
+OPTIONAL_SUBJECT = "subject_id"
 
 
 def load_cases(path, awake_epochs=40):
@@ -54,8 +58,18 @@ def load_cases(path, awake_epochs=40):
         if t.size > 1 and not np.all(np.diff(t) > 0):
             raise ValueError("%s: timestamps are not strictly increasing in the order sent; "
                              "reordering here would break alignment with a prediction export" % case_id)
+        subject_id = None
+        if OPTIONAL_SUBJECT in rs[0]:
+            subjects = sorted({str(r.get(OPTIONAL_SUBJECT, "")).strip() for r in rs} - {""})
+            if len(subjects) > 1:
+                raise ValueError("%s: the rows of this case name %d subjects (%s); one case "
+                                 "cannot be several people, and averaging them would hide the "
+                                 "difference between them"
+                                 % (case_id, len(subjects), ", ".join(subjects)))
+            subject_id = subjects[0] if subjects else None
         cases.append({
             "case_id": case_id,
+            "subject_id": subject_id,
             "t": t,
             "ce": ce,
             "observed": observed,
