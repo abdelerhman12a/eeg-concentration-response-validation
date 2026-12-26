@@ -575,7 +575,7 @@ def leave_one_out(cases, model, cfg=None, benchmark=None, limit=LOO_LIMIT):
                            % (len(units), unit_kind))}
     base = run_all(cases, model, benchmark=benchmark, cfg=cfg, synthetic_only=True,
                    with_per_case=False, with_stability=False)
-    flips, unscored, moved = {}, [], {}
+    flips, not_evaluated, moved = {}, {}, {}
     for name, held in units.items():
         held_ids = {c["case_id"] for c in held}
         rest = [c for c in cases if c["case_id"] not in held_ids]
@@ -583,7 +583,13 @@ def leave_one_out(cases, model, cfg=None, benchmark=None, limit=LOO_LIMIT):
             again = run_all(rest, model, benchmark=benchmark, cfg=cfg, synthetic_only=True,
                             with_per_case=False, with_stability=False)
         except Exception as exc:  # a removal that cannot be scored is not a flip
-            unscored.append({"unit": name, "why": "%s: %s" % (type(exc).__name__, exc)})
+            not_evaluated[name] = "%s: %s" % (type(exc).__name__, exc)
+            continue
+        # A removal the harness could not score is neither stable nor flipped. A gate the
+        # re-run did not answer at all is not a comparison, so it is not a clean removal.
+        missing = sorted(set(base["gates"]) - set(again.get("gates") or {}))
+        if missing:
+            not_evaluated[name] = "the re-run did not score %s" % ", ".join(missing)
             continue
         base_margin = base["gates"]["attributable_share"]["metrics"].get(
             "concentration_over_time_explained")
@@ -596,6 +602,13 @@ def leave_one_out(cases, model, cfg=None, benchmark=None, limit=LOO_LIMIT):
             if gate["status"] != before:
                 flips.setdefault(gate_id, []).append(
                     {"unit": name, "without_it": gate["status"], "with_it": before})
+    scored = len(units) - len(not_evaluated)
+    skipped = ""
+    if not_evaluated:
+        skipped = ("; %d of %d %ss could not be scored (%s) and are not counted as stable"
+                   % (len(not_evaluated), len(units), unit_kind,
+                      ", ".join("%s: %s" % (name, why)
+                                for name, why in sorted(not_evaluated.items()))))
     if flips:
         parts = []
         for gate_id, found in flips.items():
@@ -604,15 +617,24 @@ def leave_one_out(cases, model, cfg=None, benchmark=None, limit=LOO_LIMIT):
             parts.append("%s turns %s if %d of %d %ss is removed (%s)"
                          % (gate_id, after, len(names), len(units), unit_kind,
                             ", ".join(names)))
-        statement = ("this verdict depends on single %ss: " % unit_kind + "; ".join(parts))
+        statement = ("this verdict depends on single %ss: " % unit_kind + "; ".join(parts)
+                     + skipped)
+    elif not_evaluated:
+        # The strong sentence below is false here: one unit was never put back, so the
+        # check cannot say the verdict survives removing any single one of them.
+        statement = ("no gate changed its decision in the %d of %d %ss this check could score"
+                     % (scored, len(units), unit_kind) + skipped +
+                     "; the verdict is untested against those, and removing one of the scored "
+                     "%ss rules out dependence on it alone, not stability in general"
+                     % unit_kind)
     else:
         statement = ("every gate that decided anything decided the same way with any single %s "
                      "removed; that rules out dependence on one %s in this table, not stability "
                      "in general" % (unit_kind, unit_kind))
     order = [name for name, _ in sorted(moved.items(), key=lambda kv: -kv[1])]
     return {"assessed": True, "cases": len(cases), "units": len(units), "unit": unit_kind,
-            "unscored": unscored, "flips": flips, "statement": statement,
-            "moved_most": order[:5]}
+            "scored": scored, "not_evaluated": not_evaluated, "flips": flips,
+            "statement": statement, "moved_most": order[:5]}
 
 
 def joint_removal(cases, model, cfg=None, benchmark=None, stability=None, top=5):
@@ -633,7 +655,7 @@ def joint_removal(cases, model, cfg=None, benchmark=None, stability=None, top=5)
         by_unit.setdefault(case.get("subject_id") or case["case_id"], []).append(case)
     base = run_all(cases, model, benchmark=benchmark, cfg=cfg, synthetic_only=True,
                    with_per_case=False, with_stability=False)
-    tested, found = 0, []
+    tested, found, skipped = 0, [], []
     for i, first in enumerate(candidates):
         for second in candidates[i + 1:]:
             drop = {c["case_id"] for c in by_unit[first] + by_unit[second]}
@@ -643,7 +665,15 @@ def joint_removal(cases, model, cfg=None, benchmark=None, stability=None, top=5)
             try:
                 again = run_all(rest, model, benchmark=benchmark, cfg=cfg, synthetic_only=True,
                                 with_per_case=False, with_stability=False)
-            except Exception:
+            except Exception as exc:
+                # A pair the harness could not score was not searched, so it must not be
+                # counted as one of the pairs that came back clean.
+                skipped.append({"units": [first, second],
+                                "why": "%s: %s" % (type(exc).__name__, exc)})
+                continue
+            if set(base["gates"]) - set(again.get("gates") or {}):
+                skipped.append({"units": [first, second],
+                                "why": "the re-run did not score every gate"})
                 continue
             tested += 1
             for gate_id, gate in again["gates"].items():
@@ -651,16 +681,27 @@ def joint_removal(cases, model, cfg=None, benchmark=None, stability=None, top=5)
                 if gate["status"] != before:
                     found.append({"units": [first, second], "gate": gate_id,
                                   "without_them": gate["status"], "with_them": before})
+    tail = ""
+    if skipped:
+        tail = ("; %d candidate pair%s could not be scored (%s) and %s untested"
+                % (len(skipped), "" if len(skipped) == 1 else "s",
+                   ", ".join("%s+%s: %s" % (s["units"][0], s["units"][1], s["why"])
+                             for s in skipped),
+                   "is" if len(skipped) == 1 else "are"))
     if found:
         first = found[0]
         statement = ("the verdict needs two units together: %s turns %s if %s and %s are both "
                      "removed" % (first["gate"], first["without_them"], first["units"][0],
-                                  first["units"][1]))
-    else:
+                                  first["units"][1]) + tail)
+    elif tested:
         statement = ("a greedy search over %d pairs, among the units whose single removal moved "
                      "the margin most, found no pair that flips a gate; that is not evidence the "
-                     "verdict survives two removals" % tested)
-    return {"assessed": True, "pairs_tested": tested, "found": found, "statement": statement}
+                     "verdict survives two removals" % tested + tail)
+    else:
+        statement = ("a greedy search tested no pair it could score, so it says nothing about "
+                     "whether the verdict survives two removals" + tail)
+    return {"assessed": True, "pairs_tested": tested, "pairs_skipped": skipped,
+            "found": found, "statement": statement}
 
 
 def run_all(cases, model, benchmark=None, cfg=None, synthetic_only=True, with_per_case=True,
