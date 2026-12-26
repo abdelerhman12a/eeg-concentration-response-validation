@@ -62,6 +62,10 @@ So `run` will not report a verdict on a clock assumption the customer never made
 - A run that says nothing about the clock is withheld too. Silence is not zero.
 - `--clock-uncertainty 0` is a statement like any other: the customer is asserting the
   clocks are exact, and the run records that as their assertion, not as a measurement.
+- `verify` answers with the run's own exit code. Reproducing a run is not passing it: a
+  run that failed a gate verifies as a failure, one whose verdict was withheld verifies as
+  withheld, and one that left a gate undecided verifies as undecided. The alternative let
+  a CI job run `verify && release` and turn a failing run green by proving it reproducible.
 - A finished run records a hash of the package source that produced it, and `verify`
   compares that hash before it compares any number: a run made by a different build is
   refused with the two hashes named, rather than compared as if the build did not matter.

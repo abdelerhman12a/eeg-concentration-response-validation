@@ -102,7 +102,9 @@ def test_the_customer_path_holds_together(tmp_path):
     assert "prefilter: HP:0.1Hz LP:45Hz" in report
     assert "band: alpha" in report
 
-    cli("verify", "--run-dir", run)
+    # verify answers with the run's own verdict: reproducing an undecided run does not make it
+    # a pass, and a CI job that reads only the code must not be told otherwise.
+    cli("verify", "--run-dir", run, expect=gates["summary"]["exit_code"])
     cli("bundle", "--run-dir", run, "--include-inputs", "--out", tmp_path / "evidence.zip")
 
     reviewer = tmp_path / "reviewer"
@@ -115,7 +117,8 @@ def test_the_customer_path_holds_together(tmp_path):
     recording.unlink()
     context.unlink()
 
-    proc = cli("verify", "--run-dir", reviewer, "--inputs-dir", reviewer / "inputs")
+    proc = cli("verify", "--run-dir", reviewer, "--inputs-dir", reviewer / "inputs",
+               expect=gates["summary"]["exit_code"])
     assert "reproduced every recorded number and verdict" in proc.stdout
     extracted = json.loads((reviewer / "gates.json").read_text())
     assert extracted["acquisition"]["band"] == "alpha"
@@ -147,7 +150,7 @@ def test_a_changed_recording_under_a_finished_run_is_caught(tmp_path):
     run = tmp_path / "run"
     cli("run", "--clock-uncertainty", "0", "--data", epochs, "--predictions", predictions, "--context", context,
         "--out", run, expect=None)
-    cli("verify", "--run-dir", run)
+    cli("verify", "--run-dir", run, expect=json.loads((run / "gates.json").read_text())["summary"]["exit_code"])
 
     # the recording changes after the table was built: the run no longer describes it
     write_edf(recording, 20.0 * np.sin(2 * np.pi * 6.0 * time), fs=fs)

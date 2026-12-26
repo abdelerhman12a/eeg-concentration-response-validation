@@ -278,7 +278,12 @@ def run_state(result, rejected=0):
     """
     if result.get("verdict_withheld"):
         return "withheld", EXIT_WITHHELD
-    if result["cases"] == 0:
+    counts = result.get("counts") or {}
+    submitted, scored = counts.get("submitted"), counts.get("scored")
+    if submitted and scored == 0 and rejected and len(rejected) == submitted:
+        # Every case was refused before a gate saw it. A run that scored no rows for any other
+        # reason - every epoch masked out, say - was judged and has an undecided answer, which
+        # is a different statement from "your table was refused".
         return "refused", EXIT_REFUSED
     if rejected:
         return "failed", EXIT_FAIL
@@ -722,7 +727,15 @@ def _verify(args):
             print("  threshold %-18s origin %-8s value %s" % (
                 row["gate"], row["origin"], row["value"]))
         print("  limits: %s" % report["limits"])
-    return 0 if report["reproduced"] else 1
+        print("  the run itself: %s (exit %s)" % (report.get("state"),
+                                                  report.get("exit_code")))
+    if not report["reproduced"]:
+        return EXIT_FAIL
+    # Reproducing a run is not the same as passing it. A CI job that runs `verify` and then
+    # releases would otherwise turn a failing, withheld or undecided run green by proving it
+    # reproducible.
+    recorded = report.get("exit_code")
+    return recorded if isinstance(recorded, int) else EXIT_PASS
 
 
 def _render(args):

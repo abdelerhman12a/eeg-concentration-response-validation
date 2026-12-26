@@ -254,8 +254,11 @@ def verify_run(run_dir, root=None, inputs_dir=None):
     # what is checked is the raw files behind it, above.
     fresh["acquisition"] = result.get("acquisition")
     drift = compare(result, fresh)
+    summary = result.get("summary") or {}
     return {
         "reproduced": not drift,
+        "state": summary.get("state"),
+        "exit_code": summary.get("exit_code"),
         "drift": drift,
         "inputs": inputs["status"],
         "notes": notes,
