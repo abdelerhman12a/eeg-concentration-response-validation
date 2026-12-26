@@ -54,3 +54,25 @@ def test_the_default_threshold_still_scores_this_400_epoch_example(tmp_path):
               "--out", str(tmp_path / "default"), "--provenance", "customer")
     result = json.loads((tmp_path / "default" / "gates.json").read_text())
     assert result["cases"] == 3
+
+
+def test_the_example_is_marked_synthetic_and_cannot_be_relabelled(tmp_path):
+    out = tmp_path / "customer"
+    cli("example", "--out", str(out))
+    assert (out / "SYNTHETIC.json").exists()
+    run = cli("run", "--data", str(out / "epochs.csv"), "--predictions", str(out / "predictions.csv"),
+              "--out", str(tmp_path / "relabelled"), "--provenance", "customer", "--threshold", "0.02")
+    assert run.returncode == 0, run.stdout + run.stderr
+    result = json.loads((tmp_path / "relabelled" / "gates.json").read_text())
+    assert result["synthetic_only"] is True, "a generated table must not be recorded as customer evidence"
+    assert "marked synthetic" in run.stdout
+
+
+def test_an_unmarked_table_still_honours_the_declared_provenance(tmp_path):
+    out = tmp_path / "customer"
+    cli("example", "--out", str(out))
+    (out / "SYNTHETIC.json").unlink()
+    run = cli("run", "--data", str(out / "epochs.csv"), "--predictions", str(out / "predictions.csv"),
+              "--out", str(tmp_path / "declared"), "--provenance", "customer", "--threshold", "0.02")
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert json.loads((tmp_path / "declared" / "gates.json").read_text())["synthetic_only"] is False

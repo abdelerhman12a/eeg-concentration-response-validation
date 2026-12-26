@@ -29,6 +29,15 @@ The same data with the inverted model:
 Expected: `amplitude_sign` fails, the run exits non-zero, and the report says FAIL in
 words rather than only in a JSON field.
 
+## What this example does and does not show
+
+It shows that the pipeline runs and that the file format is usable. It does **not**
+show that the gates work on real EEG: the same code wrote the data and the grader, so
+the pass is by construction. That is why `cnseeg-audit example` also writes
+`SYNTHETIC.json` beside the tables: a run pointed at a marked directory is recorded as
+synthetic evidence even if the caller passes `--provenance customer`, and the artefact
+says so.
+
 ## Two things this example taught us, kept here rather than tidied away
 
 - A lagged copy of the same model, 8 epochs behind, still passes every gate on this
