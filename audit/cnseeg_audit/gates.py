@@ -300,6 +300,14 @@ def gate_attributable_share(rows, cfg, cases=None, model=None):
         status = "indeterminate"
         reason = ("%d case(s) cannot give an interval for this comparison; the margin is "
                   "reported for the cases there are" % len(margins))
+    elif status == "pass" and not _validated(len(set(units)) or len(margins)):
+        # The pass rests on the lower bound of an interval the coverage measurement does not
+        # support calling a 95% interval at this unit count. A verdict is not more trustworthy
+        # than the bound it stands on, so it is withheld rather than reported as a pass.
+        status = "indeterminate"
+        reason = ("the pass rests on an interval that is not validated at %d unit(s); %s"
+                  % (len(set(units)) or len(margins),
+                     interval_claim(len(set(units)) or len(margins))))
     return {
         "id": "attributable_share",
         "question": "How much of the raw swing follows concentration, and is the model scored against that part?",
@@ -410,6 +418,11 @@ def gate_lag_sensitivity(cases, model, cfg):
         status = "indeterminate"
         reason = ("%d case(s) cannot give an interval for this comparison; the margin is "
                   "reported for the cases there are" % len(margins))
+    elif status == "pass" and not _validated(len(set(units)) or len(margins)):
+        status = "indeterminate"
+        reason = ("the pass rests on an interval that is not validated at %d unit(s); %s"
+                  % (len(set(units)) or len(margins),
+                     interval_claim(len(set(units)) or len(margins))))
     return {
         "id": "lag_sensitivity",
         "question": "Does a pharmacokinetic lag borrowed from another agent survive as a regressor?",

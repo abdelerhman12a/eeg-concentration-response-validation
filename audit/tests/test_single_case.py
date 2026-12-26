@@ -32,8 +32,13 @@ def test_a_single_case_per_arm_cannot_calibrate_the_control():
     assert "thinnest arm" in gate["reason"], gate["reason"]
 
 
-def test_two_cases_are_enough_for_an_interval_and_a_control():
+def test_two_cases_give_an_interval_but_not_a_pass():
+    # Two cases are enough to compute an interval; they are not enough for that interval to be
+    # one the coverage measurement supports, so the pass it would have produced is withheld.
     gates_result = run(2)["gates"]
-    assert gates_result["attributable_share"]["status"] == "pass", gates_result["attributable_share"]
-    assert np.isfinite(gates_result["attributable_share"]["metrics"]["margin_low"])
+    gate = gates_result["attributable_share"]
+    assert gate["status"] == "indeterminate", gate
+    assert np.isfinite(gate["metrics"]["margin_low"])
+    assert gate["metrics"]["interval_validated"] is False
+    assert "the pass rests on an interval that is not validated" in gate["reason"]
     assert gates_result["positive_control"]["status"] == "pass", gates_result["positive_control"]

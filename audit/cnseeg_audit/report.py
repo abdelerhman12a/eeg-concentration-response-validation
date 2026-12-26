@@ -102,6 +102,9 @@ def markdown(result, matrix, manifest=None):
         if "threshold" in gate and gate["threshold"]:
             lines.append("")
             lines.append("Threshold: `%s`" % json.dumps(gate["threshold"], sort_keys=True))
+        if gate.get("reason"):
+            lines.append("")
+            lines.append("Why: %s" % gate["reason"])
         lines.append("")
     if matrix:
         lines.append("## Credibility matrix")
@@ -192,6 +195,8 @@ def html_document(result, matrix, manifest=None, title=None):
         parts.append("</table>")
         if gate.get("threshold"):
             parts.append("<p><code>%s</code></p>" % html.escape(json.dumps(gate["threshold"], sort_keys=True)))
+        if gate.get("reason"):
+            parts.append("<p>Why: %s</p>" % html.escape(gate["reason"]))
     if matrix:
         parts.append("<h2>Credibility matrix</h2>")
         parts.append("<p>%s</p>" % html.escape(matrix["framework"]))
