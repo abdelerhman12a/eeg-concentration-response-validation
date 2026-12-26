@@ -82,9 +82,9 @@ def main(argv=None):
 
     print()
     print("  Note: the attributable range is computed as ratio of medians, which is what")
-    print("  results/ carries. The report states 23 to 37 per cent while its own section 6")
-    print("  table tops out at 0.36, so the prose and the table differ by one point. That is")
-    print("  a finding for the report's author, not something this check may round away.")
+    print("  results/ carries. v1.5 corrected Section 1 from 37 to 36 per cent after this")
+    print("  check found the prose one point above its own table; the note stays here so the")
+    print("  next drift is read as a finding rather than rounded away.")
 
     if problems:
         print("  FAIL")

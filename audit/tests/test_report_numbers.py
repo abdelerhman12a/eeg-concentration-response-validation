@@ -36,9 +36,9 @@ def test_the_corrected_copy_passes(corrected):
     assert proc.returncode == 0, proc.stdout
 
 
-def test_the_real_report_still_fails_on_the_open_finding():
+def test_the_real_report_passes_after_the_v1_5_correction():
     proc = run(REPORT)
-    assert proc.returncode != 0
+    assert proc.returncode == 0, proc.stdout
     assert "23 to 36 per cent" in proc.stdout
 
 

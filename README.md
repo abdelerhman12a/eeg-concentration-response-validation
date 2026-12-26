@@ -9,7 +9,7 @@ every claim in the report comes from a script here, or is explicitly marked as c
 ## Layout
 
     report/report.md      the document source
-    report/report.pdf     the deliverable, at its current version (v1.4, 9 pages)
+    report/report.pdf     the deliverable, at its current version (v1.5, 8 pages)
     versions/             every earlier version, numbered, with a CHANGELOG
     summary/summary.pdf   one-page summary
     checks/check_*.py     one script per finding, each prints its numbers
