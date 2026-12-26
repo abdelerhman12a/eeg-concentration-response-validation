@@ -28,6 +28,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import spectral
 from .metrics import artifact_mask
 
 TIME_NAMES = ("t", "time", "time_s", "t_seconds", "seconds", "elapsed_s")
@@ -106,7 +107,8 @@ def interpolate(points, t, max_gap_seconds=MAX_INTERIOR_GAP_SECONDS):
 
 
 def build_epochs(samples, sampling_rate_hz, dosing_points, epoch_seconds, case_id,
-                 allow_tail=False, max_gap_seconds=MAX_INTERIOR_GAP_SECONDS):
+                 allow_tail=False, max_gap_seconds=MAX_INTERIOR_GAP_SECONDS,
+                 band=None, relative=False):
     """One row per epoch: the harness epoch table, with the interpolated concentration."""
     if epoch_seconds <= 0:
         raise DosingError("epoch length must be positive")
@@ -129,8 +131,13 @@ def build_epochs(samples, sampling_rate_hz, dosing_points, epoch_seconds, case_i
     if count == 0:
         raise DosingError(
             "the recording holds %d samples, less than one epoch of %d" % (len(values), per_epoch))
-    observed = np.array([float(np.sqrt(np.mean(values[i * per_epoch:(i + 1) * per_epoch] ** 2)))
-                         for i in range(count)])
+    if band:
+        # A band power is comparable only with one computed the same way, so every
+        # epoch goes through the same fixed settings.
+        observed = np.array(spectral.band_series(values, sampling_rate_hz, epoch_seconds, band, relative))
+    else:
+        observed = np.array([float(np.sqrt(np.mean(values[i * per_epoch:(i + 1) * per_epoch] ** 2)))
+                             for i in range(count)])
     # Cover the recording before building any row: the first epoch without a recorded
     # concentration is a clearer refusal than whichever interpolation happens to fail first.
     last_midpoint = (count - 0.5) * epoch_seconds

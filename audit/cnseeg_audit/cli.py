@@ -7,7 +7,7 @@ import sys
 import uuid
 from pathlib import Path
 
-from . import __version__, bundle, dosing, edf, gates, manifest, models, publish, report, runschema, synthetic, vv40, verify
+from . import __version__, bundle, dosing, edf, gates, manifest, models, publish, report, runschema, spectral, synthetic, vv40, verify
 
 
 def build_parser():
@@ -80,6 +80,11 @@ def build_parser():
     epochs_cmd.add_argument("--max-gap-seconds", type=float, default=None,
                             help="refuse to interpolate across a dosing gap longer than this; "
                                  "by default a gap is interpolated across and the table says so")
+    epochs_cmd.add_argument("--band", default=None,
+                            help="measure this band instead of broadband amplitude (%s)"
+                                 % ", ".join(sorted(spectral.BANDS)))
+    epochs_cmd.add_argument("--relative", action="store_true",
+                            help="with --band, measure the band's share of total power")
     epochs_cmd.add_argument("--out", required=True, help="where to write the epoch table")
     epochs_cmd.add_argument("--json", action="store_true", help="print a summary as JSON")
 
@@ -253,8 +258,8 @@ def _epochs(args):
         rows = dosing.build_epochs(
             data["samples"], data["sampling_rate_hz"], points, args.epoch_seconds,
             args.case_id or Path(args.file).stem, allow_tail=args.allow_tail,
-            max_gap_seconds=args.max_gap_seconds)
-    except (edf.EdfError, dosing.DosingError) as exc:
+            max_gap_seconds=args.max_gap_seconds, band=args.band, relative=args.relative)
+    except (edf.EdfError, dosing.DosingError, spectral.SpectralError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
     path = dosing.write_table(rows, args.out)
@@ -271,6 +276,8 @@ def _epochs(args):
         "ce_range": [min(row["ce"] for row in rows), max(row["ce"] for row in rows)],
         "concentration_note": dosing.INTERPOLATED_NOTE,
         "dropped_tail_seconds": round(dropped, 6),
+        "measure": ("%s%s band power" % ("relative " if args.relative else "", args.band)
+                    if args.band else "broadband RMS amplitude"),
     }
     if args.json:
         print(json.dumps(summary, indent=2, sort_keys=True))
@@ -282,6 +289,7 @@ def _epochs(args):
         if summary["dropped_tail_seconds"]:
             print("  dropped %.3fs that did not fill a whole epoch, because --allow-tail was given"
                   % summary["dropped_tail_seconds"])
+        print("  observed is %s" % summary["measure"])
         print("  %s" % dosing.INTERPOLATED_NOTE)
     return 0
 

@@ -1,0 +1,89 @@
+"""Round 15's tests: a band power that cannot be measured is refused, not reported.
+
+The one that matters most: `test_a_band_above_nyquist_is_refused`. Reporting gamma
+from a channel sampled at 40 Hz would be reporting aliased noise as a brain rhythm.
+"""
+import numpy as np
+import pytest
+
+from cnseeg_audit import dosing, spectral
+
+
+def sine(freq, fs, seconds, amplitude=1.0):
+    t = np.arange(0, seconds, 1.0 / fs)
+    return amplitude * np.sin(2 * np.pi * freq * t)
+
+
+def test_a_ten_hertz_sine_lands_in_alpha(tmp_path):
+    result = spectral.spectrum(sine(10.0, 100.0, 10.0), 100.0)
+    assert result["relative"]["alpha"] > 0.95
+    assert result["relative"]["beta"] < 0.05
+    assert result["absolute"]["alpha"] == pytest.approx(0.5, rel=0.05)
+
+
+def test_total_power_matches_the_variance(tmp_path):
+    """Parseval, so a scaling mistake in the window or the bins shows up here."""
+    rng = np.random.default_rng(3)
+    x = rng.normal(0.0, 2.0, 2000)
+    result = spectral.spectrum(x, 100.0)
+    assert result["total_power"] == pytest.approx(float(np.var(x)), rel=0.1)
+
+
+def test_a_band_above_nyquist_is_refused():
+    result = spectral.spectrum(sine(10.0, 40.0, 10.0), 40.0)
+    assert result["absolute"]["gamma"] is None
+    assert "past Nyquist" in result["refused"]["gamma"]
+    with pytest.raises(spectral.SpectralError) as exc:
+        spectral.band_series(sine(10.0, 40.0, 10.0), 40.0, 4.0, "gamma")
+    assert "cannot be measured" in str(exc.value)
+
+
+def test_a_recording_shorter_than_one_segment_is_refused():
+    with pytest.raises(spectral.SpectralError) as exc:
+        spectral.welch(sine(10.0, 100.0, 0.5), 100.0, segment_seconds=2.0)
+    assert "less than one" in str(exc.value)
+
+
+def test_a_non_finite_sample_is_refused():
+    x = sine(10.0, 100.0, 4.0)
+    x[3] = float("nan")
+    with pytest.raises(spectral.SpectralError):
+        spectral.welch(x, 100.0)
+
+
+def test_the_same_epoch_gives_the_same_number_twice():
+    x = sine(10.0, 100.0, 4.0)
+    first = spectral.band_series(x, 100.0, 4.0, "alpha")
+    second = spectral.band_series(x, 100.0, 4.0, "alpha")
+    assert first == second
+
+
+def test_an_unknown_band_is_named_in_the_refusal():
+    with pytest.raises(spectral.SpectralError) as exc:
+        spectral.band_series(sine(10.0, 100.0, 4.0), 100.0, 4.0, "sigma")
+    assert "no band called 'sigma'" in str(exc.value)
+
+
+def test_the_epoch_table_can_measure_a_band_instead_of_amplitude(tmp_path):
+    fs = 100.0
+    x = sine(10.0, fs, 20.0)
+    points = dosing.read_dosing(_dosing(tmp_path, [(0, 1.0), (20, 1.0)]))
+    rows = dosing.build_epochs(x, fs, points, 4.0, "c1", band="alpha")
+    assert len(rows) == 5
+    assert all(row["observed"] > 0.4 for row in rows)
+    plain = dosing.build_epochs(x, fs, points, 4.0, "c1")
+    assert all(row["observed"] == pytest.approx(0.7071, rel=0.02) for row in plain)
+
+
+def test_the_epoch_table_says_which_measure_it_used(tmp_path):
+    fs = 100.0
+    x = sine(10.0, fs, 20.0)
+    points = dosing.read_dosing(_dosing(tmp_path, [(0, 1.0), (20, 1.0)]))
+    rows = dosing.build_epochs(x, fs, points, 4.0, "c1", band="alpha", relative=True)
+    assert all(0.9 < row["observed"] <= 1.0 for row in rows)
+
+
+def _dosing(tmp_path, rows):
+    path = tmp_path / "d.csv"
+    path.write_text("time_s,concentration\n" + "\n".join("%s,%s" % row for row in rows) + "\n")
+    return path

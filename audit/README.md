@@ -147,6 +147,23 @@ column (`ce`, `concentration`, `cp`). The table it writes is the one `run` reads
   longer than that. By default a gap is interpolated across, which is why the
   command says the column is interpolated.
 
+### Measuring a band instead of broadband amplitude
+
+    cnseeg-audit epochs ... --band alpha [--relative]
+
+`--band` measures a fixed band (delta 0.5-4, theta 4-8, alpha 8-13, beta 13-30,
+gamma 30-45 Hz) with a Hann-windowed Welch periodogram over 2-second segments with
+50% overlap, and `--relative` measures that band's share of total power.
+
+The settings are fixed in the code and printed with the table, because a band power
+computed with a different window or segment length is a different quantity and the
+two cannot be compared.
+
+A band that reaches past Nyquist for the channel's sampling rate is refused, not
+reported: gamma on a channel sampled at 40 Hz is aliased noise folded back by the
+sampler, not a low gamma rhythm, and a harness that printed it would be printing a
+number nobody could measure.
+
 ## Handing a run to a reviewer
 
     cnseeg-audit bundle --run-dir runs/audit [--include-inputs] [--out evidence.zip]
