@@ -79,3 +79,34 @@ def test_a_failed_write_leaves_the_previous_table_intact(tmp_path):
         raise AssertionError("the failed write was swallowed")
     assert digest(target) == before
     assert not (tmp_path / "epochs.csv.part").exists()
+
+
+def test_a_symlinked_output_stays_a_symlink(tmp_path):
+    """Renaming onto a link replaces the link and leaves its target stale."""
+    from cnseeg_audit import dosing
+
+    real = tmp_path / "real.csv"
+    real.write_text("old\n")
+    link = tmp_path / "link.csv"
+    link.symlink_to(real)
+
+    dosing.write_table([{"case_id": "r", "t": 0.0, "ce": 0.2, "observed": 1.0, "artifact": 0}],
+                       link)
+    assert link.is_symlink(), "the link was replaced by a regular file"
+    assert real.read_text().startswith("case_id,t,ce")
+
+
+def test_a_private_output_stays_private(tmp_path):
+    """A rename carries the temporary file's permissions, not the destination's."""
+    import stat
+
+    from cnseeg_audit import dosing
+
+    target = tmp_path / "epochs.csv"
+    target.write_text("old\n")
+    target.chmod(0o600)
+
+    dosing.write_table([{"case_id": "r", "t": 0.0, "ce": 0.2, "observed": 1.0, "artifact": 0}],
+                       target)
+    mode = stat.S_IMODE(target.stat().st_mode)
+    assert mode == 0o600, oct(mode)

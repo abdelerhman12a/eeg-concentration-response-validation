@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import csv
 import os
+import stat
 from pathlib import Path
 
 import numpy as np
@@ -194,9 +195,16 @@ def write_table(rows, path):
     the write starts: a full disk or a killed process leaves a truncated file where a
     customer's last good result used to be. The bytes go to a temporary file beside the
     destination first, and only a complete table is renamed into place.
+
+    Two things a naive rename gets wrong, and a customer notices: renaming onto a symlink
+    replaces the link with a regular file and leaves its target stale, and the rename
+    carries the temporary file's permissions, so a table the customer had made private
+    comes back world-readable. The link is followed and the destination's mode is kept.
     """
     path = Path(path)
-    temporary = path.with_name(path.name + ".part")
+    destination = path.resolve() if path.is_symlink() else path
+    mode = stat.S_IMODE(destination.stat().st_mode) if destination.exists() else None
+    temporary = destination.with_name(destination.name + ".part")
     try:
         with temporary.open("w", newline="", encoding="utf-8") as handle:
             writer = csv.DictWriter(handle, fieldnames=["case_id", "t", "ce", "observed", "artifact"])
@@ -204,7 +212,15 @@ def write_table(rows, path):
             writer.writerows(rows)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, path)
+        if mode is not None:
+            os.chmod(temporary, mode)
+        os.replace(temporary, destination)
+        # a rename that has not reached the directory is not durable across a power loss
+        directory = os.open(destination.parent, os.O_RDONLY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
     except BaseException:
         try:
             temporary.unlink()
